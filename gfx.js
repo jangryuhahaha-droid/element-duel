@@ -86,11 +86,11 @@ export const refl = { t: { value: null }, m: { value: new T.Matrix4() }, on: { v
 const CAUS = `float caustic(vec2 u,float t){vec2 p=mod(u*6.2831853,6.2831853)-250.,i=p;float c=1.;for(int n=0;n<4;n++){float q=t*(1.-3.5/float(n+1));i=p+vec2(cos(q-i.x)+sin(q+i.y),sin(q-i.y)+cos(q+i.x));c+=1./length(vec2(p.x/(sin(i.x+q)/.005),p.y/(cos(i.y+q)/.005)));}c/=4.;c=1.17-pow(c,1.4);return pow(abs(c),8.);}`;
 export function pbr(c, o = {}) {
   const m = new T.MeshStandardMaterial({ color: c, roughness: o.rough ?? .9, metalness: o.metal ?? 0, vertexColors: !!o.vc, side: o.two ? T.DoubleSide : T.FrontSide, transparent: !!o.alpha, opacity: o.alpha ?? 1, envMapIntensity: o.env ?? 1, emissive: o.em || '#000', emissiveIntensity: o.ei ?? 1 });
-  const D = { TEX: o.tex, LOCAL: o.local, GND: o.gnd, MOSS: o.moss, SSS: o.sss, RIM: o.rim, WAVE: o.wave, FOLD: o.fold, CRACK: o.crack };
+  const D = { TEX: o.tex, LOCAL: o.local, GND: o.gnd, MOSS: o.moss, SSS: o.sss, RIM: o.rim, WAVE: o.wave, FOLD: o.fold, FINE: o.fine };
   const def = Object.keys(D).filter(k => D[k]).map(k => '#define ' + k + '\n').join('');
   m.customProgramCacheKey = () => def;
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { tN: { value: o.cloth ? clN : stN }, tA: { value: o.cloth ? clA : stA }, ts: { value: o.scale ?? .22 }, sssC: { value: HDR(o.sss || '#000', o.sk ?? 1) }, rimC: { value: HDR(o.rim || '#000', (o.rk ?? 1) * 1.15) }, time, nk: { value: o.nk ?? 1 }, crk: o.crack || { value: 0 } });
+    Object.assign(s.uniforms, { tN: { value: o.cloth ? clN : stN }, tA: { value: o.cloth ? clA : stA }, ts: { value: o.scale ?? .22 }, sssC: { value: HDR(o.sss || '#000', o.sk ?? 1) }, rimC: { value: HDR(o.rim || '#000', (o.rk ?? 1) * 1.15) }, time, nk: { value: o.nk ?? 1 } });
     s.vertexShader = def + s.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vWP,vWN;uniform float time;`).replace('#include <begin_vertex>', `#include <begin_vertex>
 #ifdef WAVE
@@ -104,25 +104,27 @@ varying vec3 vWP,vWN;uniform float time;`).replace('#include <begin_vertex>', `#
     s.fragmentShader = def + s.fragmentShader.replace('#include <common>', `#include <common>
 varying vec3 vWP,vWN;uniform sampler2D tN,tA;uniform float ts,time,nk;uniform vec3 sssC,rimC;
 #ifdef CRACK
-uniform float crk;vec2 h2c(vec2 p){return fract(sin(vec2(dot(p,vec2(127.1,311.7)),dot(p,vec2(269.5,183.3))))*43758.5453);}
-float crackAt(vec2 p){p+=.12*sin(p.yx*5.);vec2 n=floor(p),f=fract(p),mr,mg;float md=8.;for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){vec2 g=vec2(i,j),r=g+h2c(n+g)-f;float d=dot(r,r);if(d<md){md=d;mr=r;mg=g;}}md=8.;for(int j=-2;j<=2;j++)for(int i=-2;i<=2;i++){vec2 g=mg+vec2(i,j),r=g+h2c(n+g)-f;if(dot(mr-r,mr-r)>.00001)md=min(md,dot(.5*(mr+r),normalize(r-mr)));}return (1.-smoothstep(0.,.015+.035*crk,md))*step(h2c(n+mg+7.).x,.25+crk);}
 #endif`).replace('#include <map_fragment>', `
- float cav=1.,rgh=1.,crL=0.;vec3 wn=normalize(vWN);
+ float cav=1.,rgh=1.;vec3 wn=normalize(vWN);
+#ifdef FINE
+#define BLR ,1.9
+#define DTS 7.
+#else
+#define BLR
+#define DTS 4.7
+#endif
 #ifdef TEX
  vec3 bw=pow(abs(wn),vec3(4.));bw/=bw.x+bw.y+bw.z;vec3 q=vWP*ts;
- vec4 nx=texture2D(tN,q.zy),ny=texture2D(tN,q.xz),nz=texture2D(tN,q.xy);
- vec3 ta=texture2D(tA,q.zy).rgb*bw.x+texture2D(tA,q.xz).rgb*bw.y+texture2D(tA,q.xy).rgb*bw.z;
+ vec4 nx=texture2D(tN,q.zy BLR),ny=texture2D(tN,q.xz BLR),nz=texture2D(tN,q.xy BLR);
+ vec3 ta=texture2D(tA,q.zy BLR).rgb*bw.x+texture2D(tA,q.xz BLR).rgb*bw.y+texture2D(tA,q.xy BLR).rgb*bw.z;
  float big=texture2D(tA,q.xz*.13+q.y*.07).g;
  diffuseColor.rgb*=ta*(.62+.5*big);vec2 ra=nx.zw*bw.x+ny.zw*bw.y+nz.zw*bw.z;rgh=ra.x;cav=ra.y;
- float nr=smoothstep(11.,2.,length(vViewPosition));vec4 dt=vec4(.5,.5,1.,1.);if(nr>.01){vec3 aw=abs(wn);dt=texture2D(tN,(aw.y>max(aw.x,aw.z)?q.xz:aw.x>aw.z?q.zy:q.xy)*4.7);}
+ float nr=smoothstep(11.,2.,length(vViewPosition));vec4 dt=vec4(.5,.5,1.,1.);if(nr>.01){vec3 aw=abs(wn);dt=texture2D(tN,(aw.y>max(aw.x,aw.z)?q.xz:aw.x>aw.z?q.zy:q.xy)*DTS);}
  diffuseColor.rgb*=mix(1.,.55+.5*dt.w,nr);
  wn=normalize(wn+(vec3(0,nx.y-.5,nx.x-.5)*bw.x+vec3(ny.x-.5,0,ny.y-.5)*bw.y+vec3(nz.x-.5,nz.y-.5,0)*bw.z)*2.*nk+(bw.y>.5?vec3(dt.x-.5,0,dt.y-.5):bw.x>.5?vec3(0,dt.y-.5,dt.x-.5):vec3(dt.x-.5,dt.y-.5,0))*nr*.8*nk);
 #ifdef MOSS
  float ms=smoothstep(.45,.8,wn.y*.7+big*.75-.32);diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.13,.17,.05)*(.6+ta.g),ms*.75);
 #endif
-#endif
-#ifdef CRACK
- if(crk>0.){vec3 ca=abs(vWN);crL=crackAt((ca.z>ca.x?vWP.xy:vWP.zy)*1.7);diffuseColor.rgb*=1.-.92*crL;}
 #endif
 #ifdef GND
  cav*=mix(.5,1.,smoothstep(-.1,1.3,vWP.y));
@@ -143,9 +145,6 @@ float crackAt(vec2 p){p+=.12*sin(p.yx*5.);vec2 n=floor(p),f=fract(p),mr,mg;float
  vec3 vd=normalize(vViewPosition);vec3 ld=directionalLights[0].direction;
 #ifdef SSS
  totalEmissiveRadiance+=sssC*directionalLights[0].color*.2*(pow(saturate(dot(vd,-normalize(ld+normal*.35))),2.5)*1.6+saturate(-dot(normal,ld))*.4);
-#endif
-#ifdef CRACK
- totalEmissiveRadiance+=vec3(1.,.36,.07)*crL*crk*.9;
 #endif
 #ifdef RIM
  totalEmissiveRadiance+=rimC*pow(1.-saturate(dot(normal,vd)),3.5);
@@ -217,6 +216,33 @@ class Cover {
   }
   reset() { if (!this.w) return; this.w = this.stage = 0; this.D.fill(0); this.shape(); }
 }
+/* 돌벽: 돌기둥 일곱 개를 이어 붙인 모양을 한 번만 만들고, 벽마다 베껴 쓴다. 점마다 어느 조각(S)에 드는지 미리 정해 두고, 맞으면 조각째 떨어져 나간다 */
+let WG = null;
+function wallG() {
+  if (WG) return WG; const g = mergeGeometries(Array.from({ length: 7 }, (_, i) => lay(boulder(1, i * 7 + 7, 11).scale(.52, 1.65, .5), -1.9 + i * .63, 1.15 + (i % 2) * .25, 0, i, ['#a39787', '#978b7c', '#aa9f90'][i % 3]))), P = g.attributes.position.array, n = P.length / 3, S = new Float32Array(n * 4), cl = .42, h = (x, y, z, k) => { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + k * 53.3) * 43758.5453; return v - Math.floor(v); };
+  for (let i = 1; i < P.length; i += 3) if (P[i] < .7) P[i] = .7 - (.7 - P[i]) * 1.7; // 밑동은 땅속까지 이어진다
+  for (let i = 0; i < n; i++) { const x = P[i * 3], y = P[i * 3 + 1], z = P[i * 3 + 2], a = Math.floor(x / cl), b = Math.floor(y / cl), c = Math.floor(z / cl); let m = 9; for (let u = -1; u < 2; u++) for (let v = -1; v < 2; v++) for (let w = -1; w < 2; w++) { const A = a + u, B = b + v, C = c + w, X = (A + h(A, B, C, 1)) * cl, Y = (B + h(A, B, C, 2)) * cl, Z = (C + h(A, B, C, 3)) * cl, d = (X - x) ** 2 + (Y - y) ** 2 + (Z - z) ** 2; if (d < m) { m = d; S.set([X, Y, Z, h(A, B, C, 4)], i * 4); } } }
+  return WG = { g, S };
+}
+let wallM = null;
+export class Wall {
+  constructor() { const { g, S } = wallG(); this.g = g.clone(); this.S = S; this.P = g.attributes.position.array; this.C = g.attributes.color.array; this.D = new Float32Array(S.length / 4); this.T = new Float32Array(S.length / 4); wallM ||= pbr('#ffffff', { vc: 1, tex: 1, local: 1, rough: 1, scale: .3, nk: 1.15, fine: 1, rim: EC.earth, rk: .1 }); wallM.keep = true; this.m = new T.Mesh(this.g, wallM); this.m.castShadow = this.m.receiveShadow = true; }
+  /** 벽 기준 자리 p 를 k(0~1) 만큼 세게 때린다 */
+  hit(p, k) {
+    const { S, D } = this, R = .62 + .5 * k, B = .9 + .7 * k;
+    for (let i = 0; i < D.length; i++) { const a = i * 4, n = S[a + 3], q = Math.hypot(S[a] - p.x, S[a + 1] - p.y, (S[a + 2] - p.z) * .7) / R, u = Math.abs(S[a] - p.x) / B; if (q < 1) D[i] += (.14 + .75 * n) * (1 - q * q * .5); if (u < 1) this.T[i] += (.35 + 1.1 * k) * (1 - u * u) * (.55 + .9 * n); }
+    this.shape();
+  }
+  /** cut: 이 높이보다 위는 무너져 없다 */
+  shape(cut = 9) {
+    if (cut < 9 && this.low === cut) return; this.low = cut; const nrm = cut === 9 || cut <= .3; // 무너지는 동안에는 가볍게
+    const { g, P, C, D, S, T: H } = this, p = g.attributes.position, col = g.attributes.color, f = FRESH;
+    for (let i = 0; i < D.length; i++) { const a = i * 3, z = P[a + 2], n = S[i * 4 + 3], lim = Math.min(3 - H[i], cut + (n - .5) * .5), y = P[a + 1], over = y > lim, t = D[i] ? (P[a] - S[i * 4]) * (n - .5) * 1.7 + (y - S[i * 4 + 1]) * (n * 7 % 1 - .5) * 1.7 : 0, d = Math.min(Math.max(0, D[i] + t), Math.abs(z) + .12); p.setXYZ(i, P[a], over ? Math.max(-.1, lim + (y - lim) * .06) : y, z - Math.sign(z) * d); const e = over ? .7 : Math.min(.7, D[i] * 3), v = e ? .55 + .6 * n : 1; col.setXYZ(i, (C[a] + (f.r - C[a]) * e) * v, (C[a + 1] + (f.g - C[a + 1]) * e) * v, (C[a + 2] + (f.b - C[a + 2]) * e) * v); // 조각마다 밝기가 조금씩 다르다
+       }
+    p.needsUpdate = col.needsUpdate = true; if (nrm) g.computeVertexNormals();
+  }
+}
+setTimeout(wallG, 1500); // 처음 세울 때 멈칫하지 않게 미리 만든다
 /** 무너져 떨어지는 기둥 윗도막 */
 export const topG = () => mergeGeometries([lay(pillar(.88, 2.2, true), 0, 0, 0), lay(slab(2.2, .45, 2.2), 0, 1.25, 0)]);
 export const topM = pbr('#ffffff', { vc: 1, tex: 1, local: 1, rough: 1, scale: .3, nk: 1.15 });

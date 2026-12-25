@@ -1,10 +1,10 @@
 // 규칙, 마법, 조작, AI, 온라인 대전, 화면 표시
 import * as FIST from './fist.js';
-import { T, V, rnd, clamp, TAU, scene, cam, time, SUN, sun, flash, pbr, energy, boulder, mesh, part, burst, render, resize, Q, RAD, cols, spin, braziers, torch, keyL, EC, fluid, puff, lens, covers, topG, topM, plasma, cracks, mood, mergeGeometries } from './gfx.js';
+import { T, V, rnd, clamp, TAU, scene, cam, time, SUN, sun, flash, pbr, energy, boulder, mesh, part, burst, render, resize, Q, RAD, cols, spin, braziers, torch, keyL, EC, fluid, puff, lens, covers, topG, topM, plasma, cracks, mood, mergeGeometries, Wall } from './gfx.js';
 import { jet, rope, blob, brook, wyrm } from './water.js';
 import { play, start, listen, volume, song, duck, hush, sound } from './sound.js';
 import { glyph, mouse } from './icons.js';
-import { CHARGE, RAISE, SEAL, mage, pose, reset, castPose, KICK, people, COMBOS, READY } from './body.js';
+import { CHARGE, RAISE, SEAL, mage, pose, reset, castPose, KICK, HIT, people, COMBOS, READY } from './body.js';
 const $ = id => document.getElementById(id), UP = V(0, 1, 0), DT = 1 / 60;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const touch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -143,7 +143,7 @@ function stepFighter(f, dt) {
   else if (f.wind && !f.wind.k && (f.wind.t -= dt) <= 0) { const a = act(), i = f.wind.i || 0; if (!i) a.n = f.wind.n; f.wind = null; doCast(f, i, a); send(i, a); }
   f.ult = Math.min(100, f.ult + dt * .5);
   const kw = f.busy <= 0 && f.want > 0 && !f.wind ? kickable(f) : null;
-  if (kw) { const d = dirOf(f.yaw, 0), l = near(kw.c, f.pos.x, f.pos.z)[2]; rest(f); f.want = 0; f.cd[0] = Math.max(f.cd[0], .7); f.wind = { t: KICKT, k: kw }; f.busy = .5; f.kt = .5; f.dash = .1; f.dv = d.multiplyScalar(clamp((l - .7) / .1, 0, 6)); kick(f); ev('s', 6); }
+  if (kw) { const d = dirOf(f.yaw, 0), l = near(kw.c, f.pos.x, f.pos.z)[2]; rest(f); f.want = 0; f.cd[0] = Math.max(f.cd[0], .7); f.wind = { t: KICKT, k: kw }; f.busy = .68; f.kt = .68; f.dash = .12; f.dv = d.multiplyScalar(clamp((l - .92) / .12, -4, 4)); kick(f); ev('s', 6); }
   else if (f.busy > 0) f.busy -= dt; else for (let i = SK - 1; i >= 0; i--) if ((i ? I.b[i] : f.want > 0) && f.cd[i] <= 0 && (i !== ULT || f.ult >= 100)) {
     if (!i) { const c = COMBO[f.k], n = f.hits; f.want = 0; f.hits = (n + 1) % 3; f.rest = .5; f.cd[0] = n === 2 ? c.w[2] + f.el.sk[0][2] : c.g; f.wind = { t: c.w[n], n }; f.busy = c.w[n] + .03; f.heavy = c.w[n] + .16; swing(f, n); ev('s', n); break; }
     f.cd[i] = i === ULT ? 1 : f.el.sk[i][2]; if (i === ULT) f.ult = 0; f.busy = .18; if (f.hits) rest(f);
@@ -432,12 +432,11 @@ function quake(f, p, n = 2) {
 }
 
 /* ═════ 땅의 돌벽: 몇 대면 부서지고, 세운 사람이 바짝 붙어 평타를 누르면 걷어차 날린다 ═════ */
-const walls = [], WHP = 28, KICKT = .19;
+const walls = [], WHP = 28, KICKT = HIT;
 function raiseWall(f, id, c, g, y) {
-  const crack = { value: 0 }, M = pbr('#a8937a', { tex: 1, local: 1, scale: .7, rim: EC.earth, rk: .25, crack }), w = { id, f, c, g, y, crack, w: 0, fly: null, gone: false }; cols.push(c); walls.push(w); g.position.set(c.x, y, c.z); g.rotation.y = c.rot;
-  for (let i = 0; i < 7; i++) { const m = new T.Mesh(rocks[i % 3], M); m.position.set(-1.9 + i * .63, 1.15 + (i % 2) * .25, 0); m.scale.set(.52, 1.65, .5); m.rotation.y = i; m.castShadow = m.receiveShadow = true; g.add(m); }
+  const w = { id, f, c, g, y, b: new Wall(), w: 0, fly: null, gone: false }; cols.push(c); walls.push(w); g.position.set(c.x, y, c.z); g.rotation.y = c.rot; g.add(w.b.m);
   scene.add(g); const p = V(c.x, y, c.z); smoke(p, 14, 2, '#a08a70', 1); sfx('wall', p); shakeAt(p, .2);
-  w.e = addFx(5.5, { m: g, wall: w, up(dt, q, e) { if (w.gone) return; if (w.fly) flyWall(w, dt, e); else g.position.y = y - 2.8 * (1 - Math.min(1, e.e * 6)) - 2.9 * Math.max(0, e.e - 5.1) * 2.5; }, end() { dropWall(w); } }); return w;
+  w.e = addFx(5.5, { m: g, wall: w, up(dt, q, e) { if (w.gone) { w.b.shape(Math.max(.3, 2.8 - 34 * e.e * e.e)); g.position.y = y - .8 * Math.max(0, e.e - 1.3); return; } if (w.fly) flyWall(w, dt, e); else g.position.y = y - 2.8 * (1 - Math.min(1, e.e * 6)) - 2.9 * Math.max(0, e.e - 5.1) * 2.5; }, end() { dropWall(w); } }); return w;
 }
 function dropWall(w) { w.gone = true; let i = cols.indexOf(w.c); if (i >= 0) cols.splice(i, 1); i = walls.indexOf(w); if (i >= 0) walls.splice(i, 1); w.h?.off(); }
 /** 때린 쪽 컴퓨터가 정하고 상대에게 알려 준다 */
@@ -445,9 +444,9 @@ function wallAt(f, w, p, d) { if (!f.sim || S.ph !== 'play' || w.gone) return; c
 /** 넓게 퍼지는 마법이 닿은 상대 벽을 깎는다. done 을 주면 벽마다 한 번만 */
 function wallsIn(f, on, d, done) { if (f.sim) for (const w of [...walls]) if (w.f !== f && !done?.has(w) && on(w.c)) { done?.add(w); wallAt(f, w, V(w.c.x, w.y + 1.3, w.c.z), d); } }
 function wearWall(w, p, d) {
-  if (w.gone) return; w.w = Math.min(1, w.w + d / WHP); if (w.w >= 1) return breakWall(w, V(w.c.x - p.x, 0, w.c.z - p.z).setLength(3)); w.crack.value = .25 + .75 * w.w; const q = w.g.worldToLocal(p.clone());
-  w.g.children.forEach((m, i) => { const k = Math.max(0, 1 - Math.abs(m.position.x - q.x) / 1.1); m.scale.y *= 1 - .3 * k; m.position.y -= .32 * k; m.scale.x *= 1 - .1 * k; m.rotation.z += (i % 2 ? 1 : -1) * .13 * k; m.position.z -= Math.sign(q.z) * .14 * k; }); w.c.top = w.y + 2.8 - .7 * w.w;
-  chunks(p, 4, 3, V(0, 0, 0)); burst(p, '#8d7a64', 18, 6, .16, .8, { g: 14, k: .8, smoke: 1, a: 1, up: 1 }); smoke(p, 5, 1, '#b7a288', .7); sfx('earthhit', p, { v: .8, r: 1.2 });
+  if (w.gone) return; w.w = Math.min(1, w.w + d / WHP); if (w.w >= 1) return breakWall(w, V(w.c.x - p.x, 0, w.c.z - p.z).setLength(3)); const q = w.g.worldToLocal(p.clone()), o = V(p.x - w.c.x, 0, p.z - w.c.z), n = V(Math.sin(w.c.rot), 0, Math.cos(w.c.rot)); n.multiplyScalar(o.dot(n) < 0 ? -1 : 1);
+  w.b.hit(q, Math.min(1, d / WHP)); w.c.top = w.y + 2.8 - .7 * w.w; // 맞은 자리의 조각이 때린 쪽으로 떨어진다
+  chunks(p, 6 + Math.round(d * .25), 2, n.clone().multiplyScalar(2.6), .5, w.c.rot); chunks(V(p.x, w.y + 2.1, p.z), 5, 2, n.multiplyScalar(1.2), .8, w.c.rot); burst(p, '#8d7a64', 18, 6, .16, .8, { g: 14, k: .8, smoke: 1, a: 1, up: 1 }); smoke(p, 2, .8, '#b7a288', .45); sfx('earthhit', p, { v: .8, r: 1.2 });
 }
 /** 깨진 돌덩이가 튀어 떨어진다 */
 function chunks(p, n, v, d, wide = 0, rot = 0) {
@@ -455,7 +454,7 @@ function chunks(p, n, v, d, wide = 0, rot = 0) {
     addFx(1.3, { m, up(dt, q) { u.y -= 17 * dt; m.position.addScaledVector(u, dt); if (m.position.y < fl + s * .6) { m.position.y = fl + s * .6; u.y = Math.abs(u.y) * .3; u.x *= .6; u.z *= .6; } else { m.rotation.x += r * dt; m.rotation.z += r * .7 * dt; } if (q > .8) m.scale.multiplyScalar(1 - dt * 7); } }); }
 }
 function breakWall(w, d, big = 1) {
-  if (w.gone) return; const p = V(w.c.x, w.y + 1.2, w.c.z); dropWall(w); w.g.visible = false; w.e.e = w.e.t; chunks(p, 12, 3 * big, d, 1.9, w.c.rot); burst(p, '#8d7a64', 40 * N_(), 8 * big, .24, 1.2, { g: 15, k: .8, smoke: 1, a: 1, up: 1 }); smoke(p, 14, 2.2, '#b09a7e', 1.4); sfx('crumble', p); shakeAt(p, .3 * big);
+  if (w.gone) return; const p = V(w.c.x, w.y + 1.2, w.c.z); dropWall(w); w.e.e = 0; w.e.t = 1.9; w.g.rotation.set(0, w.c.rot, 0); chunks(p, 20, 3 * big, d, 1.9, w.c.rot); burst(p, '#8d7a64', 40 * N_(), 8 * big, .24, 1.2, { g: 15, k: .8, smoke: 1, a: 1, up: 1 }); smoke(p, 14, 2.2, '#b09a7e', 1.4); sfx('crumble', p); shakeAt(p, .3 * big);
 }
 /** 발이 닿는 거리에서 마주 보고 있는 자기 벽 */
 function kickable(f) { if (f.k !== 'earth' || f.air) return null; const d = dirOf(f.yaw, 0); return walls.find(w => { if (w.f !== f || w.fly || w.gone || w.e.e < .2 || w.e.e > 4.9 || f.pos.y > w.c.top - 1.2) return false; const [a, b, l] = near(w.c, f.pos.x, f.pos.z); return l < 1.25 && -(a * d.x + b * d.z) > .5; }) || null; }
