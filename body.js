@@ -115,6 +115,9 @@ POSE.push(
   { r: [[.34, -.14, .1], [.6, .4, -.3], [.24, 1.08, -.08]], l: [[-.2, .2, -.36], [-.35, .2, -.2], [-.36, .04, .06]], rd: [[.1, -.8, -.2], [0, 1, 0]], rp: [[-1, 0, 0], [-.2, 0, -1]], ld: PALM, lp: PN, rc: [.9, 1], lc: [.4, 1], T: 2.8, at: [.12, .62], h: 2.5, tw: [-.5, .3], ln: [.34, -.16], lu: [0, .06], dn: [.18, .05] },
   two({ r: [[.1, .4, -.4], [.5, .3, -.6], [.7, .62, -.02]], rd: [[-.8, .5, -.3], [.8, .6, -.1]], rp: [[0, 0, 1], [0, .5, -.9]], rc: [.4, .04], T: 2.8, at: [.1, .6], h: 2.5, tw: [0, 0], ln: [.3, -.24], lu: [0, .04], dn: [.14, 0] })
 );
+/* 발차기: 무릎을 접어 올렸다가 발바닥으로 밀어 찬다. 팔은 균형을 잡는다 */
+export const KICK = POSE.push({ r: [[.3, .3, -.2], [.45, .3, 0], [.5, .16, .2]], l: [[-.2, .4, -.4], [-.24, .42, -.42], [-.2, .46, -.4]], rd: [[0, .3, -1], [.5, -.5, .4]], rp: [[-1, 0, 0], [-.6, -.6, 0]], ld: PALM, lp: PN, rc: [.8, .9], lc: [.8, .9], T: .82, at: [.12, .21], h: .4, tw: [.25, -.35], ln: [.12, -.34], lu: [-.05, .16], dn: [.07, .02], kick: 1 }) - 1;
+const KEY = [[0, 0], [.13, 1], [.21, 2], [.36, 2], [.5, 1], [.74, 0]], CHAMBER = [.09, .62, -.3], THRUST = [.04, .8, -.86];
 /* 수인: 두 손을 가슴 앞에서 맺는 모양. fr, ff 는 오른손과 왼손의 [엄지, 검지, 중지, 약지, 새끼] 굽힘 */
 const seal = (r, rd, rp, fr, o = {}) => { const t = { r: [[r[0] + .1, r[1] - .03, r[2]], r, r], l: 0, rd: [rd, rd], rp: [rp, rp], rc: [.4, .4], lc: [.4, .4], T: .62, at: [.0, .11], h: .56, tw: [0, 0], ln: [.05, .05], lu: [0, 0], dn: [.05, .05], fr, ff: fr, ...o }; if (!t.l) { t.l = mir(t.r); t.ld = mir(t.rd); t.lp = mir(t.rp); } return t; };
 const both = (l, ld, lp) => ({ l: [[l[0] - .1, l[1], l[2]], l, l], ld: [ld, ld], lp: [lp, lp] });
@@ -179,7 +182,9 @@ export function pose(m, f, dt, floorY, onStep) {
     if (A.air > .01) { // 공중: 올라갈 때 무릎을 당기고 떨어질 때 다리를 뻗는다
       const r = clamp(f.vel.y / 7, -1, 1), q = r > 0 ? r : 0, a = hf(s * .1, i ? .2 + q * .12 : -.26 - q * .05); a.y = (i ? .24 + q * .1 : .3 + q * .16) + r * .04 - (r < 0 ? -r * .2 : 0); g.lerp(a, A.air); F.yaw += wrap(A.hw - F.yaw) * A.air * ease(dt, 10); F.pt = lerp(F.pt, -.55, A.air * ease(dt, 12)); if (f.air) { F.w.copy(wor(g)); F.w.y = f.pos.y; F.lift = 0; }
     }
-    feet.push(g); bend.push(F.pt);
+    let pt_ = F.pt;
+    if (P.kick && !i && ck > 0 && !dead) { let n = 0; while (n < KEY.length - 2 && ct > KEY[n + 1][0]) n++; const [t0, a] = KEY[n], [t1, b_] = KEY[n + 1], u = sm(clamp((ct - t0) / (t1 - t0), 0, 1)), at = q => q ? V(...(q === 1 ? CHAMBER : THRUST)) : g.clone(); g.copy(at(a).lerp(at(b_), u)); pt_ = lerp(a ? 1.15 : F.pt, b_ ? 1.15 : F.pt, u); }
+    feet.push(g); bend.push(pt_);
   }
   // 골반: 한 걸음에 두 번 오르내리고, 딛는 발 쪽으로 실린다
   const w2 = (A.ph - duty / 2) * TAU, on = A.mv, br = Math.sin(A.t * 1.7), fall = dead ? sm(clamp(f.fall ?? 1, 0, 1)) : 0, cr = lerp(0, .028, A.combat > 0 ? 1 : 0); A.combat = Math.max(0, A.combat - dt);

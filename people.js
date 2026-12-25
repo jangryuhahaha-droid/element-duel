@@ -1,5 +1,5 @@
 // 사람 모델: 구워 둔 몸(people/*.json, *.webp)을 불러와 뼈대와 재질을 입힌다. 몸의 바탕은 MakeHuman 기본 모델(CC0)
-import { T, V, SUN } from './gfx.js';
+import { T, V, SUN, keyL } from './gfx.js';
 const un = (s, A) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new A(u.buffer); };
 function geom(d) {
   const g = new T.BufferGeometry(), at = (n, a, k, norm) => g.setAttribute(n, new T.BufferAttribute(a, k, norm)), p = un(d.p, Int16Array), f = new Float32Array(p.length); for (let i = 0; i < p.length; i++) f[i] = p[i] / 16000;
@@ -12,13 +12,13 @@ const tl = new T.TextureLoader(), tex = (u, srgb) => tl.loadAsync(u).then(t => {
 function mat(map, nm, o) {
   const m = new T.MeshStandardMaterial({ map, normalMap: nm, roughness: 1, metalness: 1, envMapIntensity: o.env ?? 1 }); m.normalScale.setScalar(o.nk ?? 1); const key = (o.skin ? 'skin' : 'wear'); m.customProgramCacheKey = () => key;
   m.onBeforeCompile = s => {
-    s.uniforms.rimC = { value: new T.Color(o.rim).multiplyScalar(o.rk) };
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rimC;')
+    s.uniforms.rimC = { value: new T.Color(o.rim).multiplyScalar(o.rk * 3.2) }; s.uniforms.keyL = keyL;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 rimC;uniform float keyL;')
       .replace('#include <roughnessmap_fragment>', 'float rgh=texture2D(normalMap,vNormalMapUv).b;float roughnessFactor=clamp(rgh,.2,1.);')
       .replace('#include <metalnessmap_fragment>', o.skin ? 'float metalnessFactor=0.;' : 'float metalnessFactor=smoothstep(.41,.35,rgh);')
       .replace('#include <normal_fragment_maps>', 'vec3 mapN;mapN.xy=(texture2D(normalMap,vNormalMapUv).xy*2.-1.)*normalScale;mapN.z=sqrt(max(.05,1.-dot(mapN.xy,mapN.xy)));vec3 smoothN=normal;normal=normalize(tbn*mapN);')
       .replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
- vec3 vd=normalize(vViewPosition);totalEmissiveRadiance+=rimC*pow(1.-saturate(dot(normal,vd)),4.);
+ vec3 vd=normalize(vViewPosition);totalEmissiveRadiance+=rimC*pow(1.-saturate(dot(normal,vd)),4.)+diffuseColor.rgb*vec3(.95,.97,1.05)*keyL*(1.+min(3.2,length(vViewPosition)*.15))*(.07+.24*saturate(dot(normal,normalize(vd+vec3(-.35,.55,0.)))));
  ${o.skin ? 'float nl=dot(smoothN,directionalLights[0].direction);totalEmissiveRadiance+=diffuseColor.rgb*directionalLights[0].color*vec3(.04,.014,.008)*smoothstep(-.45,.1,nl)*smoothstep(.55,.05,nl);' : ''}`);
   }; return m;
 }

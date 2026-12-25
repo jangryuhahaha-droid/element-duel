@@ -1,9 +1,10 @@
 // 규칙, 마법, 조작, AI, 온라인 대전, 화면 표시
-import { T, V, rnd, clamp, TAU, scene, cam, time, SUN, sun, flash, pbr, energy, boulder, mesh, part, burst, render, resize, Q, RAD, cols, spin, braziers, EC, fluid, puff, lens, covers, topG, topM, plasma, cracks, mood, mergeGeometries } from './gfx.js';
+import * as FIST from './fist.js';
+import { T, V, rnd, clamp, TAU, scene, cam, time, SUN, sun, flash, pbr, energy, boulder, mesh, part, burst, render, resize, Q, RAD, cols, spin, braziers, torch, keyL, EC, fluid, puff, lens, covers, topG, topM, plasma, cracks, mood, mergeGeometries } from './gfx.js';
 import { jet, rope, blob, brook, wyrm } from './water.js';
 import { play, start, listen, volume, song, duck, hush, sound } from './sound.js';
 import { glyph, mouse } from './icons.js';
-import { CHARGE, RAISE, SEAL, mage, pose, reset, castPose, people, COMBOS, READY } from './body.js';
+import { CHARGE, RAISE, SEAL, mage, pose, reset, castPose, KICK, people, COMBOS, READY } from './body.js';
 const $ = id => document.getElementById(id), UP = V(0, 1, 0), DT = 1 / 60;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
 const touch = matchMedia('(pointer:coarse)').matches && !matchMedia('(any-pointer:fine)').matches, calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
@@ -40,7 +41,7 @@ const EL = { // 마법 순서: 좌클릭, Q, E, F, Shift, R, X
   earth: { n: 'Earth', c: '#e5b04c', hp: 380, spd: 6.2, beats: 'water', about: 'Slow, heavy and hard to push. Strong against Water.', sk: [
     ['Rock Combo', 'Two rocks, then a boulder. Aim a little high', 2.9],
     ['Earth Spikes', 'Spikes race along the ground', 4.5],
-    ['Stone Wall', 'Raise a wall that blocks magic', 6],
+    ['Stone Wall', 'Raise a wall. Stand close and attack to kick it away', 6],
     ['Rock Armor', 'Take half damage for 5 seconds. Water wears it down', 8.5],
     ['Charge', 'Ram the enemy into the air', 4.5],
     ['Titan Fists', 'Three giant punches. Jump over the spikes', 0],
@@ -120,7 +121,7 @@ function place(f) {
 function stepFighter(f, dt) {
   for (let i = 0; i < SK; i++) f.cd[i] = Math.max(0, f.cd[i] - dt);
   if (!f.sim) return;
-  const I = f.in, on = S.ph === 'play' && f.hp > 0, w = on && f.root <= 0;
+  const I = f.in, on = S.ph === 'play' && f.hp > 0, w = on && f.root <= 0 && !(f.kt > 0); f.kt = Math.max(0, (f.kt || 0) - dt);
   let l = Math.hypot(I.x, I.z); const k = l > 1 ? 1 / l : 1, x = I.x * k, z = I.z * k, sp = f.el.spd * (f.slow > 0 ? .55 : 1) * (f.heavy > 0 ? .7 : 1) * (l ? 1 - .1 * Math.abs(x) / (Math.hypot(x, z) || 1) * (z > -.1) - .14 * Math.max(0, z) : 1), c = Math.cos(f.yaw), s = Math.sin(f.yaw);
   let tx = w ? (c * x + s * z) * sp : 0, tz = w ? (-s * x + c * z) * sp : 0;
   if (f.dash > 0) { f.dash -= dt; f.vel.x = f.dv.x; f.vel.z = f.dv.z; f.vel.y = Math.max(f.vel.y, 0); }
@@ -138,9 +139,12 @@ function stepFighter(f, dt) {
   f.heavy = Math.max(0, f.heavy - dt); if (!on) { f.wind = null; return; }
   if (f.hits && f.cd[0] <= 0 && (f.rest -= dt) < 0) rest(f); f.want = I.b[0] ? .28 : Math.max(0, f.want - dt); // 조금 일찍 눌러도 이어진다
   const act = () => { const { o, d, p } = aimOf(f); return { o, d, p, id: ++pid * 2 + f.side, m: tx || tz ? V(tx, 0, tz).normalize() : V(d.x, 0, d.z).normalize() }; }, send = (i, a) => ev('c', i, a.id, ...[a.o, a.d, a.p, a.m].flatMap(v => v.toArray().map(n => +n.toFixed(2))), a.n || 0);
-  if (f.wind && (f.wind.t -= dt) <= 0) { const a = act(), i = f.wind.i || 0; if (!i) a.n = f.wind.n; f.wind = null; doCast(f, i, a); send(i, a); }
+  if (f.wind?.k && (f.wind.t -= dt) <= 0) { const k = f.wind.k; f.wind = null; if (!k.gone && !k.fly) { const t = other(f), e = V(t.pos.x - k.c.x, 0, t.pos.z - k.c.z).normalize(), d = dirOf(f.yaw, 0); if (e.dot(d) > .97) d.copy(e); const A = [k.id, +k.c.x.toFixed(2), +k.y.toFixed(2), +k.c.z.toFixed(2), +k.c.rot.toFixed(3), +d.x.toFixed(3), +d.z.toFixed(3)]; launch(f, ...A); ev('k', ...A); } }
+  else if (f.wind && !f.wind.k && (f.wind.t -= dt) <= 0) { const a = act(), i = f.wind.i || 0; if (!i) a.n = f.wind.n; f.wind = null; doCast(f, i, a); send(i, a); }
   f.ult = Math.min(100, f.ult + dt * .5);
-  if (f.busy > 0) f.busy -= dt; else for (let i = SK - 1; i >= 0; i--) if ((i ? I.b[i] : f.want > 0) && f.cd[i] <= 0 && (i !== ULT || f.ult >= 100)) {
+  const kw = f.busy <= 0 && f.want > 0 && !f.wind ? kickable(f) : null;
+  if (kw) { const d = dirOf(f.yaw, 0), l = near(kw.c, f.pos.x, f.pos.z)[2]; rest(f); f.want = 0; f.cd[0] = Math.max(f.cd[0], .7); f.wind = { t: KICKT, k: kw }; f.busy = .5; f.kt = .5; f.dash = .1; f.dv = d.multiplyScalar(clamp((l - .7) / .1, 0, 6)); kick(f); ev('s', 6); }
+  else if (f.busy > 0) f.busy -= dt; else for (let i = SK - 1; i >= 0; i--) if ((i ? I.b[i] : f.want > 0) && f.cd[i] <= 0 && (i !== ULT || f.ult >= 100)) {
     if (!i) { const c = COMBO[f.k], n = f.hits; f.want = 0; f.hits = (n + 1) % 3; f.rest = .5; f.cd[0] = n === 2 ? c.w[2] + f.el.sk[0][2] : c.g; f.wind = { t: c.w[n], n }; f.busy = c.w[n] + .03; f.heavy = c.w[n] + .16; swing(f, n); ev('s', n); break; }
     f.cd[i] = i === ULT ? 1 : f.el.sk[i][2]; if (i === ULT) f.ult = 0; f.busy = .18; if (f.hits) rest(f);
     if (i === ULT) { f.busy = .5; f.wind = { t: .02, i }; ev('s', 5); startCine(f); break; } if (f.k === 'fire' && i === 3) { f.busy = CHG + .1; f.wind = { t: CHG, i }; f.heavy = CHG; ev('s', 3); charge(f); break; }
@@ -360,7 +364,7 @@ const PROP = {
     }; return w;
   },
   earth(f, d) {
-    const m = new T.Group(), arm = new T.Mesh(fistG(), pbr('#a8937a', { tex: 1, local: 1, scale: .24, rim: EC.earth, rk: .5, nk: 1.3, em: '#ff9a2e', ei: .02 })); arm.castShadow = arm.receiveShadow = true; arm.frustumCulled = false; arm.scale.setScalar(1.5); m.add(arm); const p = ground(V(f.pos.x + d.x * 8, 1, f.pos.z + d.z * 8)); let r = V(-d.z, 0, d.x); if (r.dot(p) < 0) r.negate(); m.position.set(p.x + r.x * 22, 0, p.z + r.z * 22); m.rotation.y = Math.atan2(-r.x, -r.z); scene.add(m); const w = {
+    const m = new T.Group(), arm = new T.Mesh(fistG(), pbr('#c2ae94', { vc: 1, tex: 1, local: 1, scale: .24, rim: EC.earth, rk: .4, nk: 1.5, em: '#ff9a2e', ei: .02 })); arm.castShadow = arm.receiveShadow = true; arm.frustumCulled = false; arm.scale.setScalar(1.5); m.add(arm); const p = ground(V(f.pos.x + d.x * 8, 1, f.pos.z + d.z * 8)); let r = V(-d.z, 0, d.x); if (r.dot(p) < 0) r.negate(); m.position.set(p.x + r.x * 22, 0, p.z + r.z * 22); m.rotation.y = Math.atan2(-r.x, -r.z); arm.scale.x *= Math.sign(r.x * d.z - r.z * d.x) || 1; /* 엄지가 시전자 쪽 */ scene.add(m); const w = {
       m, arm, p, r, set(y, a) { m.position.y = y; arm.rotation.x = a; },
       pre(e, dt) { const u = Math.min(1, e / 1.15), k = 1 - (1 - u) ** 2.4; w.set(-30 * (1 - k), -.3 * k); for (let i = 0; i < 8 * N_(); i++) { const a = rnd(TAU), q = rnd(1.5, 4); part(m.position.x + Math.cos(a) * q, rnd(.2, 1), m.position.z + Math.sin(a) * q, Math.cos(a) * 4, rnd(3, 11), Math.sin(a) * 4, i % 3 ? '#a08a70' : '#6b5a46', i % 3 ? rnd(1, 2.4) : rnd(.2, .6), rnd(.7, 1.3), i % 3 ? { k: .8, a: .4, smoke: 1, grow: .8 } : { k: .8, a: 1, g: 15, smoke: 1 }); if (u < 1) part(m.position.x + rnd(-2, 2), rnd(4, 14) * k, m.position.z + rnd(-2, 2), 0, -2, 0, '#7a6853', rnd(.15, .5), 1.1, { k: .8, a: 1, g: 13, smoke: 1 }); }  S.shake = Math.max(S.shake, .22); },
       cam(q, R, ok) { let P; const s = R.dot(r) > 0 ? 1 : -1; for (const [b, x] of [[5, -2.6], [4, -4], [5, 1.5], [3, 0]]) { P = V(f.pos.x - d.x * b + r.x * x, f.pos.y + .7, f.pos.z - d.z * b + r.z * x); if (ok(P, V(f.pos.x, f.pos.y + 1.4, f.pos.z)) && Math.hypot(P.x, P.z) < 22.4) break; } return [P, V(p.x + r.x * 14, 8 + q * 2, p.z + r.z * 14).lerp(V(f.pos.x, 2, f.pos.z), .3)]; }
@@ -368,12 +372,12 @@ const PROP = {
   }
 };
 const cone = keep(new T.CylinderGeometry(.06, 1, 1, 40, 10, true)); { const p = cone.attributes.uv; for (let i = 0; i < p.count; i++) p.setY(i, .1 + .8 * p.getY(i)); }
-/** 거대한 바위 팔: 뿌리에서 위로 뻗고 끝이 주먹 */
+/** 거대한 바위 팔과 주먹. 모양은 fist.js 에 구워 둔 메시 */
 let fistC; function fistG() {
-  if (fistC) return fistC; const L = [], a = (r, x, y, z, sx, sy, sz, s) => { const g = boulder(1, s, 4); g.scale(sx * r, sy * r, sz * r); g.translate(x, y, z); L.push(g); };
-  for (let i = 0; i < 13; i++) a(1, Math.sin(i * 2.3) * .32, i * 1.0 - 1, Math.cos(i * 1.9) * .32, 1.95 - i * .035, 1.75, 1.8 - i * .03, i * 5 + 2); a(1, 0, 13.4, 0, 2.5, 2.1, 2, 60); // 팔뚝과 손등
-  for (let i = 0; i < 4; i++) { const x = -1.95 + i * 1.3; a(1, x, 15.1, .7, .78, 1.05, 1.05, 70 + i); a(1, x, 14.6, 1.95, .72, 1.0, .85, 80 + i); a(1, x, 13.2, 2.15, .68, .8, .75, 90 + i); } a(1, 2.3, 13.2, 1.5, .8, 1.35, .9, 101); a(1, 1.0, 12.5, 2.5, 1.35, .7, .75, 103);
-  return fistC = keep(mergeGeometries(L));
+  if (fistC) return fistC; const n = FIST.ao.length, p = new Float32Array(n * 3), c = new Float32Array(n * 3), g = new T.BufferGeometry();
+  for (let i = 0; i < n * 3; i++) { p[i] = FIST.lo[i % 3] + FIST.pos[i] * FIST.st[i % 3]; c[i] = (FIST.ao[i / 3 | 0] / 255) ** 1.4; }
+  g.setAttribute('position', new T.BufferAttribute(p, 3)); g.setAttribute('normal', new T.BufferAttribute(FIST.nor, 3, true)); g.setAttribute('color', new T.BufferAttribute(c, 3)); g.setIndex(new T.BufferAttribute(FIST.idx, 1));
+  return fistC = keep(g);
 }
 /** 번개 한 줄기 */
 function bolt(p) { const L = []; let x = p.x + rnd(-4, 4), z = p.z + rnd(-4, 4); for (let i = 0; i <= 9; i++) { const u = i / 9; L.push(V(x + (p.x - x) * u + (i % 9 ? rnd(-1, 1) : 0), 24 * (1 - u), z + (p.z - z) * u + (i % 9 ? rnd(-1, 1) : 0))); } const m = new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(L, false, 'catmullrom', .05), 40, .055, 4), glowM('#d8fff0', 14, .95)); scene.add(m); addFx(.22, { m, up(dt, q) { m.material.opacity = .95 * (1 - q) * (Math.random() < .3 ? .4 : 1); } }); light(p, '#cfffe9', 90); burst(p, '#d8fff0', 12, 7, .05, .5, { k: 7, g: 8, up: 1 }); sfx('thunder', p, { gap: .25 }); }
@@ -395,7 +399,7 @@ const CASTU = {
     addFx((38 - s0) / 17, { m: P.m, up(dt, q) { P.s += dt * 17; P.h = Math.min(1, P.h + dt) * (P.s > 24 ? Math.max(.2, 1 - (P.s - 24) / 18) : 1); P.put(dt); S.shake = Math.max(S.shake, .16);
       const t = other(f), at = v => v.x * d.x + v.z * d.z; if (!hit && at(t.pos) < P.s + 2.4 && t.pos.y < 9) { hit = 1; let dry = 0; for (let k = .5; k < 5; k += .3) if (solid(V(t.pos.x - d.x * k, t.pos.y + 1.1, t.pos.z - d.z * k))) dry = 1; // 기둥이나 벽 뒤는 물살이 약하다
         hurt(t, dry ? 17 : 37, f, { k: V(d.x * (dry ? 5 : 15), dry ? 2 : 5, d.z * (dry ? 5 : 15)), slow: 2, u: 1 }); }
-      covers.forEach((c, i) => { if (!done.has(i) && at(c.c) < P.s + 3) { done.add(i); const q = V(c.c.x - d.x, Math.min(2, c.c.top * .5), c.c.z - d.z); water(q, 40 * N_(), 11, .16, { vx: d.x * 4, vz: d.z * 4 }); smoke(q, 5, 2, '#dfeff5', 2); if (c.stage < 2) chipAt(f, i, q, 90); } });
+      wallsIn(f, c => at(c) < P.s + 3, 90, done); covers.forEach((c, i) => { if (!done.has(i) && at(c.c) < P.s + 3) { done.add(i); const q = V(c.c.x - d.x, Math.min(2, c.c.top * .5), c.c.z - d.z); water(q, 40 * N_(), 11, .16, { vx: d.x * 4, vz: d.z * 4 }); smoke(q, 5, 2, '#dfeff5', 2); if (c.stage < 2) chipAt(f, i, q, 90); } });
       const cs = at(cam.position); if (!washed && cs < P.s + 1.5 && !S.auto) { washed = 1; ui.wash = 1; sfx('wash'); shakeAt(cam.position, .7); } } });
   },
   wind(f, a) {
@@ -403,7 +407,7 @@ const CASTU = {
     addFx(7, { m: P.m, up(dt, q, e) {
       const t = other(f), dx = t.pos.x - p.x, dz = t.pos.z - p.z, l = Math.hypot(dx, dz) || 1, v = Math.min(l, (e.e < 1.2 ? 9 : 5.3) * dt); p.x += dx / l * v; p.z += dz / l * v; P.k = Math.min(1, P.k + dt) * (e.e > 6.4 ? Math.max(.05, 1 - (e.e - 6.4) * 1.5) : 1); P.put(dt); shakeAt(p, .2);
       if ((sn -= dt) < 0) { sn = 3.6; sfx('ult_wind', p, { v: 1.2 }); } if (l < 7.5 && t.sim && S.ph === 'play' && t.dash <= 0) { t.vel.x -= dx / l * 21 * dt; t.vel.z -= dz / l * 21 * dt; }
-      if ((tick -= dt) < 0) { tick = .3; if (l < 2.7 && t.pos.y < 6) hurt(t, 4.4, f, { k: V(0, 1.5, 0), u: 1 }); covers.forEach((c, i) => { if (c.stage < 2 && near(c.c, p.x, p.z)[2] < 2) chipAt(f, i, V(p.x, rnd(.5, 3), p.z), 12); }); }
+      if ((tick -= dt) < 0) { tick = .3; if (l < 2.7 && t.pos.y < 6) hurt(t, 4.4, f, { k: V(0, 1.5, 0), u: 1 }); wallsIn(f, c => near(c, p.x, p.z)[2] < 2, 30); covers.forEach((c, i) => { if (c.stage < 2 && near(c.c, p.x, p.z)[2] < 2) chipAt(f, i, V(p.x, rnd(.5, 3), p.z), 12); }); }
     }, end() { const q = V(p.x, 1.5, p.z); burst(q, '#c9ffe2', 80 * N_(), 24, .4, .8, { k: 1.6, a: .45 }); smoke(q, 16, 4, '#a59a80', 2); ringFx(V(p.x, 0, p.z), EC.wind, 14, .7, 4); sfx('gust', q, { v: 1.3, r: .7 }); sfx('thunder', q); shakeAt(q, .6); } });
   },
   earth(f, a) { // 세 번 내리친다. 내리칠 때마다 상대 쪽으로 조금씩 옮겨 가고 마지막이 가장 크다
@@ -424,13 +428,57 @@ function quake(f, p, n = 2) {
   addFx(3, { m: im, up(dt, q, e) { const r = far * Math.min(1, e.e / T0) ** .85; S_.forEach(([x, z, R, h, qt], i) => { const k = (r - R) / 26 * 1.7; const y = k <= 0 ? .001 : Math.min(1, k * 11) * (1 - clamp((k - .28) * 3.2, 0, .999)); im.setMatrixAt(i, M.compose(ps.set(x, -.25, z), qt, sc.set(1.25, h * y * (end ? 1.15 : .8), 1.25))); }); im.instanceMatrix.needsUpdate = true;
     if (e.e < T0) { for (let i = 0; i < 12 * N_(); i++) { const an = rnd(TAU), x = p.x + Math.cos(an) * r, z = p.z + Math.sin(an) * r; if (Math.hypot(x, z) < RAD) { smoke(V(x, .1, z), 1, 1.2, '#a08a70', 1.2); part(x, .2, z, 0, rnd(4, 10), 0, '#7a6853', rnd(.15, .4), .9, { g: 16, k: .7, smoke: 1, a: 1 }); } } S.shake = Math.max(S.shake, .3 * (1 - e.e / T0));
       const t = other(f), l = Math.hypot(t.pos.x - p.x, t.pos.z - p.z); if (!hit && l < r && l >= w - 1 && t.pos.y - floorAt(t.pos.x, t.pos.z, t.pos.y + .1) < .3) { hit = 1; hurt(t, end ? 15 : 12, f, { k: knock(p, t, end ? 6 : 3, end ? 7 : 3.5), slow: end ? 2 : .8, u: 1 }); }
-      covers.forEach((c, i) => { if (!done.has(i) && Math.hypot(c.c.x - p.x, c.c.z - p.z) < r) { done.add(i); if (c.stage < 2) chipAt(f, i, V(c.c.x + (p.x - c.c.x) * .1, .7, c.c.z + (p.z - c.c.z) * .1), end ? 34 : 23); } }); w = r; } } });
+      wallsIn(f, c => Math.hypot(c.x - p.x, c.z - p.z) < r, 40, done); covers.forEach((c, i) => { if (!done.has(i) && Math.hypot(c.c.x - p.x, c.c.z - p.z) < r) { done.add(i); if (c.stage < 2) chipAt(f, i, V(c.c.x + (p.x - c.c.x) * .1, .7, c.c.z + (p.z - c.c.z) * .1), end ? 34 : 23); } }); w = r; } } });
+}
+
+/* ═════ 땅의 돌벽: 몇 대면 부서지고, 세운 사람이 바짝 붙어 평타를 누르면 걷어차 날린다 ═════ */
+const walls = [], WHP = 28, KICKT = .19;
+function raiseWall(f, id, c, g, y) {
+  const crack = { value: 0 }, M = pbr('#a8937a', { tex: 1, local: 1, scale: .7, rim: EC.earth, rk: .25, crack }), w = { id, f, c, g, y, crack, w: 0, fly: null, gone: false }; cols.push(c); walls.push(w); g.position.set(c.x, y, c.z); g.rotation.y = c.rot;
+  for (let i = 0; i < 7; i++) { const m = new T.Mesh(rocks[i % 3], M); m.position.set(-1.9 + i * .63, 1.15 + (i % 2) * .25, 0); m.scale.set(.52, 1.65, .5); m.rotation.y = i; m.castShadow = m.receiveShadow = true; g.add(m); }
+  scene.add(g); const p = V(c.x, y, c.z); smoke(p, 14, 2, '#a08a70', 1); sfx('wall', p); shakeAt(p, .2);
+  w.e = addFx(5.5, { m: g, wall: w, up(dt, q, e) { if (w.gone) return; if (w.fly) flyWall(w, dt, e); else g.position.y = y - 2.8 * (1 - Math.min(1, e.e * 6)) - 2.9 * Math.max(0, e.e - 5.1) * 2.5; }, end() { dropWall(w); } }); return w;
+}
+function dropWall(w) { w.gone = true; let i = cols.indexOf(w.c); if (i >= 0) cols.splice(i, 1); i = walls.indexOf(w); if (i >= 0) walls.splice(i, 1); w.h?.off(); }
+/** 때린 쪽 컴퓨터가 정하고 상대에게 알려 준다 */
+function wallAt(f, w, p, d) { if (!f.sim || S.ph !== 'play' || w.gone) return; const v = p.toArray().map(n => +n.toFixed(2)); d = +d.toFixed(1); ev('x', w.id, d, ...v); wearWall(w, V(...v), d); }
+/** 넓게 퍼지는 마법이 닿은 상대 벽을 깎는다. done 을 주면 벽마다 한 번만 */
+function wallsIn(f, on, d, done) { if (f.sim) for (const w of [...walls]) if (w.f !== f && !done?.has(w) && on(w.c)) { done?.add(w); wallAt(f, w, V(w.c.x, w.y + 1.3, w.c.z), d); } }
+function wearWall(w, p, d) {
+  if (w.gone) return; w.w = Math.min(1, w.w + d / WHP); if (w.w >= 1) return breakWall(w, V(w.c.x - p.x, 0, w.c.z - p.z).setLength(3)); w.crack.value = .25 + .75 * w.w; const q = w.g.worldToLocal(p.clone());
+  w.g.children.forEach((m, i) => { const k = Math.max(0, 1 - Math.abs(m.position.x - q.x) / 1.1); m.scale.y *= 1 - .3 * k; m.position.y -= .32 * k; m.scale.x *= 1 - .1 * k; m.rotation.z += (i % 2 ? 1 : -1) * .13 * k; m.position.z -= Math.sign(q.z) * .14 * k; }); w.c.top = w.y + 2.8 - .7 * w.w;
+  chunks(p, 4, 3, V(0, 0, 0)); burst(p, '#8d7a64', 18, 6, .16, .8, { g: 14, k: .8, smoke: 1, a: 1, up: 1 }); smoke(p, 5, 1, '#b7a288', .7); sfx('earthhit', p, { v: .8, r: 1.2 });
+}
+/** 깨진 돌덩이가 튀어 떨어진다 */
+function chunks(p, n, v, d, wide = 0, rot = 0) {
+  for (let i = 0; i < n; i++) { const m = new T.Mesh(rocks[i % 3], rockM), s = rnd(.1, .2) * (wide ? 1.7 : 1), x = rnd(-wide, wide), u = V(d.x + rnd(-v, v), rnd(1.5, 5.5), d.z + rnd(-v, v)), y0 = p.y - (wide ? rnd(-.4, 1.2) : 0); m.scale.set(s, s * rnd(.7, 1.3), s * .8); m.position.set(p.x + Math.cos(rot) * x, y0, p.z - Math.sin(rot) * x); m.castShadow = true; scene.add(m); const r = rnd(3, 9), fl = floorAt(p.x, p.z, p.y, 0);
+    addFx(1.3, { m, up(dt, q) { u.y -= 17 * dt; m.position.addScaledVector(u, dt); if (m.position.y < fl + s * .6) { m.position.y = fl + s * .6; u.y = Math.abs(u.y) * .3; u.x *= .6; u.z *= .6; } else { m.rotation.x += r * dt; m.rotation.z += r * .7 * dt; } if (q > .8) m.scale.multiplyScalar(1 - dt * 7); } }); }
+}
+function breakWall(w, d, big = 1) {
+  if (w.gone) return; const p = V(w.c.x, w.y + 1.2, w.c.z); dropWall(w); w.g.visible = false; w.e.e = w.e.t; chunks(p, 12, 3 * big, d, 1.9, w.c.rot); burst(p, '#8d7a64', 40 * N_(), 8 * big, .24, 1.2, { g: 15, k: .8, smoke: 1, a: 1, up: 1 }); smoke(p, 14, 2.2, '#b09a7e', 1.4); sfx('crumble', p); shakeAt(p, .3 * big);
+}
+/** 발이 닿는 거리에서 마주 보고 있는 자기 벽 */
+function kickable(f) { if (f.k !== 'earth' || f.air) return null; const d = dirOf(f.yaw, 0); return walls.find(w => { if (w.f !== f || w.fly || w.gone || w.e.e < .2 || w.e.e > 4.9 || f.pos.y > w.c.top - 1.2) return false; const [a, b, l] = near(w.c, f.pos.x, f.pos.z); return l < 1.25 && -(a * d.x + b * d.z) > .5; }) || null; }
+function kick(f) { castPose(f.model, KICK, 0); sfx('swingbig', eye(f), { v: 1.1, r: .9 }); }
+/** 걷어차인 벽이 날아간다. 두 화면이 같도록 시작한 자리와 방향을 함께 받는다 */
+function launch(f, id, x, y, z, rot, dx, dz) {
+  let w = walls.find(q => q.id === id); if (!w) { const c = { x, z, hx: 2.2, hz: .35, rot, box: 1, top: y + 2.8 }; w = raiseWall(f, id, c, new T.Group(), y); } if (w.fly) return;
+  const d = V(dx, 0, dz).normalize(), p = V(x - d.x * .5, y + 1, z - d.z * .5); w.c.x = x; w.c.z = z; w.fly = { d, r: rot + wrapPi(Math.atan2(d.x, d.z) - rot), s: 0, t: 0 }; w.e.e = .3; w.e.t = 3; w.h = danger(2.6);
+  sfx('earthhit', p, { v: 1.35, r: .75 }); sfx('charge_e', p); burst(p, '#c8b296', 30, 8, .16, .7, { g: 10, k: .9, smoke: 1, a: 1, up: 1 }); smoke(V(p.x, y + .1, p.z), 3, 1, '#a08a70', .6); ringFx(V(p.x, y, p.z), EC.earth, 3, .35, 4); shakeAt(p, .4); if (f === me && !S.auto) ui.kick = 1;
+}
+const wrapPi = a => a - Math.PI * Math.round(a / Math.PI);
+function flyWall(w, dt, e) {
+  const F = w.fly, c = w.c, d = F.d, v = Math.min(26, 11 + F.t * 90), t = other(w.f); F.t += dt; F.s += v * dt; c.x += d.x * v * dt; c.z += d.z * v * dt; c.rot += (F.r - c.rot) * Math.min(1, dt * 16); w.g.position.set(c.x, w.y + .05 * Math.sin(F.t * 50), c.z); w.g.rotation.set(0, c.rot, 0); w.g.rotateOnAxis(V(1, 0, 0), .13 * Math.sign(Math.cos(c.rot - Math.atan2(d.x, d.z)))); w.h.x = c.x + d.x * 3; w.h.z = c.z + d.z * 3; S.shake = Math.max(S.shake, .05);
+  const sx = d.z, sz = -d.x; for (let i = 0; i < 7 * N_(); i++) { const u = rnd(-2.2, 2.2); part(c.x + sx * u - d.x * .4, w.y + rnd(.05, .4), c.z + sz * u - d.z * .4, d.x * rnd(2, 9) + sx * rnd(-2, 2), i % 3 ? rnd(.3, 2) : rnd(1, 6), d.z * rnd(2, 9) + sz * rnd(-2, 2), i % 3 ? '#a08a70' : '#ffb45a', i % 3 ? rnd(.3, .8) : rnd(.03, .07), rnd(.25, .5), i % 3 ? { k: .8, a: .2, smoke: 1, grow: .8 } : { k: 7, a: 1, g: 12 }); }
+  if (t.hp > 0 && near(c, t.pos.x, t.pos.z)[2] < .75 && t.pos.y < c.top - .4) { hurt(t, 32, w.f, { k: V(d.x * 13, 6.5, d.z * 13) }); sfx('earthhit', t.pos, { v: 1.3, r: .7 }); return breakWall(w, d.clone().multiplyScalar(6), 1.4); }
+  const hit = [-1.7, 0, 1.7].map(u => V(c.x + sx * u + d.x * .5, w.y + 1, c.z + sz * u + d.z * .5)).find(p => Math.hypot(p.x, p.z) > RAD || cols.some(q => q !== c && q.top > w.y + 1 && near(q, p.x, p.z)[2] < 0));
+  if (hit) { chip(w.f, hit, 46, 1.2); return breakWall(w, d.clone().multiplyScalar(-2), 1.3); } if (F.s > 30) breakWall(w, d.clone().multiplyScalar(5));
 }
 
 /* ═════ 지형지물이 닳는 것: 쏜 쪽 컴퓨터가 정하고 상대에게 알려 준다 ═════ */
 function chipAt(f, i, p, d) { if (!f.sim || S.ph !== 'play') return; const v = p.toArray().map(n => +n.toFixed(2)); d = +d.toFixed(1); wearCover(i, V(...v), d); ev('w', i, d, ...v); }
 /** p 에서 r 안에 있는 지형지물을 깎는다 */
-function chip(f, p, d, r = .4) { if (!f.sim || S.ph !== 'play') return; covers.forEach((c, i) => { if (c.stage > 1) return; const [a, b, l] = near(c.c, p.x, p.z), h = Math.max(0, p.y - c.c.top), q = Math.hypot(Math.max(0, l), h); if (q < r) chipAt(f, i, V(p.x - a * Math.max(0, l), Math.min(p.y, c.c.top), p.z - b * Math.max(0, l)), d * (1 - .5 * q / r)); }); }
+function chip(f, p, d, r = .4) { if (!f.sim || S.ph !== 'play') return; wallsIn(f, c => Math.hypot(Math.max(0, near(c, p.x, p.z)[2]), Math.max(0, p.y - c.top)) < r, d); covers.forEach((c, i) => { if (c.stage > 1) return; const [a, b, l] = near(c.c, p.x, p.z), h = Math.max(0, p.y - c.c.top), q = Math.hypot(Math.max(0, l), h); if (q < r) chipAt(f, i, V(p.x - a * Math.max(0, l), Math.min(p.y, c.c.top), p.z - b * Math.max(0, l)), d * (1 - .5 * q / r)); }); }
 function wearCover(i, p, d) {
   const c = covers[i]; if (!c || c.stage > 1) return; const h0 = c.c.top, broke = c.hit(p, d), n = Math.min(14, 3 + d * .25), o = V(p.x - c.c.x, .4, p.z - c.c.z).normalize();
   for (let j = 0; j < n; j++) part(p.x, p.y, p.z, o.x * rnd(1, 6) + rnd(-2, 2), rnd(0, 5), o.z * rnd(1, 6) + rnd(-2, 2), j % 2 ? '#c8b296' : '#8d7a64', rnd(.05, .06 + Math.min(.2, d * .006)), rnd(.6, 1.2), { k: .85, a: 1, g: 14, smoke: 1, d: .6 }); smoke(p, Math.min(5, 1 + d * .06), .8, '#b7a288', .6);
@@ -465,7 +513,7 @@ function slash(f, a) {
     if ((tm -= dt) < 0) { tm = .07; const an = yaw + rnd(-.9, .9), x = c.x + Math.sin(an) * R, z = c.z + Math.cos(an) * R; if (Math.hypot(x, z) < RAD) stain(V(x, .1, z), '#0c0705', 1, .7, 4); light(V(o.x + d.x * s, 1, o.z + d.z * s), EC.fire, 70); }
     const on = (x, z, w) => { const dx = x - c.x, dz = z - c.z, l = Math.hypot(dx, dz); return Math.abs(l - R) < w && Math.abs(wrap(Math.atan2(dx, dz) - yaw)) < 1.1; }, t = other(f);
     if (!hit && on(t.pos.x, t.pos.z, .95) && t.pos.y < .85) { const u = V(t.pos.x - o.x, 0, t.pos.z - o.z), l = u.length(), p = V(o.x, 1, o.z); if (march(p, u.divideScalar(l || 1), l, t).distanceTo(V(t.pos.x, 1, t.pos.z)) < 1.5) { hit = 1; hurt(t, 25, f, { k: V(d.x * 7, 5, d.z * 7), burn: 2 }); fireball(V(t.pos.x, t.pos.y + 1, t.pos.z), 1.8, .45); sfx('firehit', t.pos, { v: 1.2, r: .85 }); shakeAt(t.pos, .35); } }
-    covers.forEach((k, i) => { if (!done.has(i) && on(k.c.x, k.c.z, 1)) { done.add(i); chipAt(f, i, V(k.c.x - d.x * .5, .8, k.c.z - d.z * .5), 24); } });
+    wallsIn(f, c => on(c.x, c.z, 1), 30, done); covers.forEach((k, i) => { if (!done.has(i) && on(k.c.x, k.c.z, 1)) { done.add(i); chipAt(f, i, V(k.c.x - d.x * .5, .8, k.c.z - d.z * .5), 24); } });
   }, end: h.off });
 }
 /** 물: 상대를 쫓아가 무는 물의 용. 머리가 지나간 길을 몸이 그대로 따라간다 */
@@ -532,7 +580,7 @@ const CAST = {
       m.draw(pt, u => (.13 + .25 * Math.sin(Math.min(1, u * 1.25) * Math.PI * .82)) * (u > .97 ? .35 : 1)); m.fade(1, clamp((e.e - .4) / .2, 0, 1)); for (let i = 0; i < 5; i++) { const j = Math.floor(rnd(8, n)), c = pt[j], an = y0 + Math.PI / 2; drop(c, .18, V(Math.sin(an) * 7, 1, Math.cos(an) * 7), .28); }
       if (!crack && k > .95) { crack = 1; splash(pt[n], .7); }
       const t = other(f), dx = t.pos.x - f.pos.x, dz = t.pos.z - f.pos.z, l = Math.hypot(dx, dz), at = wrap(Math.atan2(dx, dz) - y0); if (!hit && l < R0 + .5 && k > .02 && k < 1.2 && (Math.abs(at) < W + .1 && at < -W + 2 * W * k + .1 || l < 1.3) && Math.abs(t.pos.y - f.pos.y) < .95 && sees(f, t)) { hit = 1; const c = V(t.pos.x, t.pos.y + 1, t.pos.z); splash(c, 1.1); SND.splash(c, 2); shakeAt(c, .2); hurt(t, 17, f, { k: V(-dx / (l || 1), 0, -dz / (l || 1)).multiplyScalar(Math.min(15, l * 2.1)).setY(3.2), slow: 1.1 }); }
-    } }); if (f.sim) covers.forEach((c, i) => { const x = c.c.x - f.pos.x, z = c.c.z - f.pos.z, l = Math.hypot(x, z); if (l < R0 && Math.abs(wrap(Math.atan2(x, z) - y0)) < W) chipAt(f, i, V(c.c.x - x / l * .5, 1, c.c.z - z / l * .5), 20); });
+    } }); wallsIn(f, c => { const x = c.x - f.pos.x, z = c.z - f.pos.z; return Math.hypot(x, z) < R0 && Math.abs(wrap(Math.atan2(x, z) - y0)) < W; }, 20); if (f.sim) covers.forEach((c, i) => { const x = c.c.x - f.pos.x, z = c.c.z - f.pos.z, l = Math.hypot(x, z); if (l < R0 && Math.abs(wrap(Math.atan2(x, z) - y0)) < W) chipAt(f, i, V(c.c.x - x / l * .5, 1, c.c.z - z / l * .5), 20); });
   }, f => { // 물대포: 손에서 벽까지 이어진 굵은 물
     const m = jet(.42, { pipe: 1, speed: 13, body: { foam: .62, amp: .24 } }), w = jet(.3, { pipe: 1, speed: 15, body: { foam: .8 } }); m.add(w); w.scale.set(.6, .6, 1); m.remove(w); m.visible = false; scene.add(m); let on = 0; const L = { v: 0 };
     stream(f, { m, t: 1.2, r: 13, cos: .955, every: .15, d: 4.4, push: 3.2, o: { slow: .5 }, start: h => SND.cannon(h), draw(h, d, l, q) {
@@ -567,19 +615,17 @@ const CAST = {
       for (const m of g.children) { const r = e.e - m.userData.t; m.scale.setScalar(1).y = m.userData.h * Math.min(1, r * 14) * (1 - clamp((r - .9) * 2.5, 0, .98)); }
     } });
   }, (f, a) => { // 돌벽
-    const d = V(a.d.x, 0, a.d.z).normalize(), p = V(a.o.x, 0, a.o.z).addScaledVector(d, 2.4), rot = Math.atan2(d.x, d.z), y = floorAt(p.x, p.z, a.o.y - 1.2, 0), c = { x: p.x, z: p.z, hx: 2.2, hz: .35, rot, box: 1, top: y + 2.8 }, g = new T.Group(); cols.push(c); g.position.set(p.x, y, p.z); g.rotation.y = rot;
-    for (let i = 0; i < 7; i++) { const m = new T.Mesh(rocks[i % 3], rockM); m.position.set(-1.9 + i * .63, 1.15 + (i % 2) * .25, 0); m.scale.set(.52, 1.65, .5); m.rotation.y = i; m.castShadow = m.receiveShadow = true; g.add(m); }
-    scene.add(g); smoke(V(p.x, y, p.z), 14, 2, '#a08a70', 1); sfx('wall', p); shakeAt(p, .2);
-    addFx(5.5, { m: g, up(dt, q, e) { g.position.y = y - 2.8 * (1 - Math.min(1, e.e * 6)) - 2.9 * Math.max(0, e.e - 5.1) * 2.5; }, end() { cols.splice(cols.indexOf(c), 1); } });
+    const d = V(a.d.x, 0, a.d.z).normalize(), p = V(a.o.x, 0, a.o.z).addScaledVector(d, 2.4), rot = Math.atan2(d.x, d.z), y = floorAt(p.x, p.z, a.o.y - 1.2, 0), c = { x: p.x, z: p.z, hx: 2.2, hz: .35, rot, box: 1, top: y + 2.8 }, g = new T.Group();
+    raiseWall(f, a.id, c, g, y);
   }, f => { if (f.sim) f.armor = 5; sfx('armor', f.pos); smoke(f.pos, 12, 1.4, '#a08a70', .8); ringFx(f.pos, EC.earth, 2, .4, 3); }, (f, a) => { // 돌진
     if (f.sim) { f.dash = .36; f.dv = a.m.clone().multiplyScalar(22); f.root = 0; } let hit = 0; sfx('charge_e', a.o); shakeAt(a.o, .2);
-    addFx(.42, { up() { smoke(f.pos, 2, 1, '#a08a70', .8); burst(V(f.pos.x, f.pos.y + .1, f.pos.z), '#8d7a64', 3, 5, .13, .6, { g: 14, k: .8, smoke: 1, a: 1, up: 1 }); const t = other(f); if (!hit) covers.forEach((c, i) => { if (c.stage < 2 && f.pos.y < c.c.top && near(c.c, f.pos.x, f.pos.z)[2] < .6) { hit = 1; chipAt(f, i, V(f.pos.x, f.pos.y + 1, f.pos.z), 45); } }); if (!hit && t.pos.distanceTo(f.pos) < 1.7) { hit = 1; hurt(t, 34, f, { k: V(a.m.x * 11, 7, a.m.z * 11) }); sfx('earthhit', t.pos, { v: 1.2, r: .85 }); shakeAt(t.pos, .4); if (f.sim) f.dash = 0; } } });
+    addFx(.42, { up() { smoke(f.pos, 2, 1, '#a08a70', .8); burst(V(f.pos.x, f.pos.y + .1, f.pos.z), '#8d7a64', 3, 5, .13, .6, { g: 14, k: .8, smoke: 1, a: 1, up: 1 }); const t = other(f); if (!hit) wallsIn(f, c => f.pos.y < c.top && near(c, f.pos.x, f.pos.z)[2] < .7, 45); if (!hit) covers.forEach((c, i) => { if (c.stage < 2 && f.pos.y < c.c.top && near(c.c, f.pos.x, f.pos.z)[2] < .6) { hit = 1; chipAt(f, i, V(f.pos.x, f.pos.y + 1, f.pos.z), 45); } }); if (!hit && t.pos.distanceTo(f.pos) < 1.7) { hit = 1; hurt(t, 34, f, { k: V(a.m.x * 11, 7, a.m.z * 11) }); sfx('earthhit', t.pos, { v: 1.2, r: .85 }); shakeAt(t.pos, .4); if (f.sim) f.dash = 0; } } });
   }, CASTU.earth, roll]
 };
 function shakeAt(p, k) { S.shake = Math.max(S.shake, k / (1 + p.distanceTo(cam.position) * .07)); }
 function stepFx(dt) { for (const e of [...fx]) runFx(e, dt); }
 function runFx(e, dt) { { e.e += dt; const q = Math.min(1, e.e / e.t); e.up?.(dt, q, e); if (e.e >= e.t) { fx.splice(fx.indexOf(e), 1); if (e.m) free(e.m); e.end?.(); } } }
-function clearFx() { if (S.cine || S.cq?.length) stopCine(); for (const f of [me, foe]) if (f) { dropProp(f); f.chg = null; } S.md = null; ui.wash = 0; for (const s of [...shots]) endShot(s, null); for (const e of fx) { if (e.m) free(e.m); } const old = fx; fx = []; S.ph0 = S.ph; for (const e of old) if (e.t === 5.5) e.end(); hazards.length = 0; for (const o of [...scene.children]) if (o.geometry === ringG) free(o); }
+function clearFx() { if (S.cine || S.cq?.length) stopCine(); for (const f of [me, foe]) if (f) { dropProp(f); f.chg = null; } S.md = null; ui.wash = 0; for (const s of [...shots]) endShot(s, null); for (const e of fx) { if (e.m) free(e.m); } const old = fx; fx = []; S.ph0 = S.ph; for (const e of old) if (e.wall) e.end(); hazards.length = 0; for (const o of [...scene.children]) if (o.geometry === ringG) free(o); }
 
 /* ═════ AI ═════ */
 const brain = f => f.ai || (f.ai = { t: 0, st: 1, stt: 0, ex: 0, ey: 0, gx: 0, gy: 0, see: false, jam: 0, lp: V(), rest: 0, dg: 0 });
@@ -594,6 +640,7 @@ function think(f, dt) {
   for (const h of hazards) { const hx = f.pos.x - h.x, hz = f.pos.z - h.z, l = Math.hypot(hx, hz) || .1; if (l < h.r + 1 && Math.random() < D.dodge + .1) { wx = hx / l * 2; wz = hz / l * 2; } }
   let threat = null; for (const s of shots) if (s.f !== f) { const q = V().subVectors(f.pos, s.p); q.y = 0; const l = q.length(); if (l < 11 && q.normalize().dot(V(s.v.x, 0, s.v.z).normalize()) > .94) { threat = s; if (s.seen !== f && l > 2) { s.seen = f; if (Math.random() < D.dodge) { A.dg = .35; if (Math.random() < .35) I.jump = true; } } } }
   if (A.dg > 0) { A.dg -= dt; wx = -nz * A.st * 1.5; wz = nx * A.st * 1.5; }
+  let kw = null; if (f.k === 'earth') for (const w of walls) if (w.f === f && !w.fly && (w.ai ??= Math.random() < .3 + .5 * D.fire)) { const ux = w.c.x - f.pos.x, uz = w.c.z - f.pos.z, l = Math.hypot(ux, uz) || 1; if (l < 5 && (ux * nx + uz * nz) / l > .6) { kw = w; wx = ux / l * 1.5; wz = uz / l * 1.5; I.jump = false; } }
   const c = Math.cos(f.yaw), s = Math.sin(f.yaw); I.x = clamp(c * wx - s * wz, -1, 1); I.z = clamp(s * wx + c * wz, -1, 1);
   A.ex += (A.gx - A.ex) * dt * 5; A.ey += (A.gy - A.ey) * dt * 5; const sp = SPEC[f.k], ti = dist / sp.v * D.lead, ax = dx + t.vel.x * ti, az = dz + t.vel.z * ti, ah = Math.hypot(ax, az), ay = t.pos.y + 1 - f.pos.y - 1.6 + (sp.g ? .5 * sp.g * (dist / sp.v) ** 2 : 0) - (f.k === 'fire' ? .5 : 0);
   const ty = Math.atan2(-ax, -az) + A.ex, tp = Math.atan2(ay, ah) + A.ey, k = Math.min(1, D.turn * dt), off = wrap(ty - f.yaw); f.yaw += off * k; f.pitch += (tp - f.pitch) * k;
@@ -603,7 +650,7 @@ function think(f, dt) {
   if (f.k === 'fire') { B[1] = ok && r && dist < 20; B[2] = r2_ && A.see; B[3] = ok && r && dist < 20; B[4] = r && (threat || f.hp < f.el.hp * .35); B[5] = ok; B[6] = ok && r2_ && dist < 17; }
   if (f.k === 'water') { B[1] = ok && r; B[2] = r && A.see && dist < 8 && Math.abs(off) < .5; B[3] = ok && r && dist < 11; B[4] = r && threat; B[5] = ok && dist < 20; B[6] = ok && r2_ && dist < 24; }
   if (f.k === 'wind') { B[1] = (dist < 7 && ok && r) || (threat && threat.p.distanceTo(f.pos) < 6 && Math.random() < D.dodge * .2); B[2] = ok && r2_; B[3] = ok && r2_ && dist < 19; B[4] = r && (threat || dist < 5); B[5] = ok && dist < 16; B[6] = ok && r2_ && dist < 15; I.jump ||= f.air && f.vel.y < 0; }
-  if (f.k === 'earth') { B[1] = ok && r && dist < 14; B[2] = r && threat && f.hp < f.el.hp * .8; B[3] = r2_ && f.hp < f.el.hp * .75; B[4] = r && ok && dist < 8 && dist > 2.5; B[5] = dist < 13 && !t.air; B[6] = ok && r2_ && dist < 20; }
+  if (f.k === 'earth') { B[1] = ok && r && dist < 14; B[2] = (r && threat && f.hp < f.el.hp * .8) || (ok && dist > 5 && dist < 17 && Math.random() < dt * .35); if (kw) B[0] = kickable(f) ? 1 : 0; B[3] = r2_ && f.hp < f.el.hp * .75; B[4] = r && ok && dist < 8 && dist > 2.5; B[5] = dist < 13 && !t.air; B[6] = ok && r2_ && dist < 20; }
 }
 
 /* ═════ 진행 ═════ */
@@ -660,7 +707,7 @@ function toMenu(msg) { const on = !!net; leaveNet(); S.msg = msg || ''; clearTim
 const face = k => `ui/${k}_face.png`, bust = k => `ui/${k}_bust.png`, wait = t => new Promise(r => setTimeout(r, t)), frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 for (const k of KEYS) new Image().src = bust(k);
 let fig = [null, null], picked = false;
-function pixel(on) { if (!!Q.pix === !!on) return; Q.pix = on ? 1 : 0; $('view').classList.toggle('pix', !!on); resize(); }
+function pixel(on) { keyL.value = on ? 1.7 : 1.15; if (!!Q.pix === !!on) return; Q.pix = on ? 1 : 0; $('view').classList.toggle('pix', !!on); resize(); }
 /** 메뉴 뒤에 서 있는 두 마법사 */
 function figs(a, b) { [a, b].forEach((k, i) => { if (fig[i]?.k === k) return; if (fig[i]) free(fig[i]); fig[i] = k ? mage(k) : null; if (!k) return; fig[i].f = { pos: V(3, 0, 13.4), vel: V(), yaw: Math.PI, pitch: 0, hp: 1, root: 0, air: false }; fig[i].next = S.t + .5 + i * 1.6; scene.add(fig[i]); }); }
 const PAIR = [['fire', 'water'], ['wind', 'earth']];
@@ -693,8 +740,9 @@ function showVs(a, b, n) { const e = $('vs'); if (S.mode === 'x' || !e.hidden) r
 function flourish(m, big) { if (!m.d) return; castPose(m, big ? READY[m.k] + 1 : COMBOS[m.k] + Math.floor(rnd(3)), Math.random() < .5 ? 0 : 1); m.A.rel = .5; }
 function menuCam(dt) {
   lensTo(lens.fov); const p = cam.aspect < 1, pick = S.scr === 'pick', d = p ? 4.4 : pick ? 3.3 : 3.7, h = 2 * d * Math.tan(cam.fov * Math.PI / 360), w = h * cam.aspect, x = 3, z = 13.4, up = p ? pick ? -h * .2 : -h * .02 : 0;
-  cam.position.set(x + Math.sin(S.t * .3) * .12, 1.05 + up * .8, z + d); cam.lookAt(x, 1.05 + up, z);
-  fig.forEach((m, i) => { if (!m) return; const s = i ? 1 : -1; m.f.pos.set(x + s * w * (p ? .25 : .345), 0, z); m.f.yaw = Math.PI - s * (pick ? .45 : .85) + Math.sin(S.t * .5 + i) * .06; if (S.t > m.next) { m.next = S.t + rnd(2.6, 4); flourish(m); } if (!m.d) return; m.A.combat = 2; pose(m, m.f, dt, () => 0); aura(m, m.k, m.A.rel > 0 ? 3 : 1); m.A.rel -= dt; });
+const a = p ? 1.05 : .7, c = Math.cos(a), n = Math.sin(a), sway = Math.sin(S.t * .3) * .12; // 달이 뒤에 걸리는 쪽을 본다
+  cam.position.set(x + n * d + c * sway, 1.05 + up * .8, z + c * d - n * sway); cam.lookAt(x, 1.05 + up, z);
+  fig.forEach((m, i) => { if (!m) return; const s = i ? 1 : -1, o = s * w * (p ? .25 : .345); m.f.pos.set(x + c * o, 0, z - n * o); m.f.yaw = a + Math.PI - s * (pick ? .45 : .85) + Math.sin(S.t * .5 + i) * .06; if (S.t > m.next) { m.next = S.t + rnd(2.6, 4); flourish(m); } if (!m.d) return; m.A.combat = 2; pose(m, m.f, dt, () => 0); aura(m, m.k, m.A.rel > 0 ? 3 : 1); m.A.rel -= dt; });
 }
 
 /* ═════ 온라인: 모두 presence로 주고받는다. 상태는 최신 값, 사건은 상대가 받았다고 할 때까지 되풀이해 보낸다 ═════ */
@@ -780,8 +828,10 @@ function recv(pr) {
 function heard(e) {
   const v = i => V(num(e[i], -99, 99), num(e[i + 1], -99, 99), num(e[i + 2], -99, 99));
   if (e[0] === 'c' && S.ph === 'play') { const i = clamp(Math.floor(num(e[1])), 0, SK - 1); doCast(foe, i, { id: num(e[2], 0, 1e9), o: v(3), d: v(6), p: v(9), m: v(12), n: i ? undefined : clamp(Math.floor(num(e[15])), 0, 2) }); }
-  if (e[0] === 's' && S.ph === 'play') { const n = Math.floor(num(e[1], 0, 9)); if (n === 5) startCine(foe); else if (n === 3) charge(foe); else swing(foe, clamp(n, 0, 2)); }
+  if (e[0] === 's' && S.ph === 'play') { const n = Math.floor(num(e[1], 0, 9)); if (n === 5) startCine(foe); else if (n === 6) kick(foe); else if (n === 3) charge(foe); else swing(foe, clamp(n, 0, 2)); }
   if (e[0] === 'w' && S.ph === 'play') wearCover(Math.floor(num(e[1], 0, 99)), v(3), num(e[2], 0, 120));
+  if (e[0] === 'x' && S.ph === 'play') { const w = walls.find(q => q.id === e[1]); if (w) wearWall(w, v(3), num(e[2], 0, 120)); }
+  if (e[0] === 'k' && S.ph === 'play' && foe.k === 'earth') launch(foe, num(e[1], 0, 1e9), num(e[2], -30, 30), num(e[3], 0, 6), num(e[4], -30, 30), num(e[5], -9, 9), num(e[6], -1, 1), num(e[7], -1, 1) || .001);
   if (e[0] === 'h') { dealt(me, num(e[1], 0, 200), foe); const s = shots.find(q => q.id === e[2]); if (s) endShot(s, 1); }
   if (e[0] === 'r' && SPEC[e[3]]) { const s = shots.find(q => q.id === e[1]); if (s) endShot(s, null); addShot(foe, e[3], v(4), v(7), num(e[2], 0, 1e9), e[10] === 2 ? 2 : undefined); }
 }
@@ -924,11 +974,13 @@ function tick(dt) {
 }
 function draw(dt) {
   if (S.paused && S.mode !== 'net') dt = 0; if (me) { draws(me, dt); draws(foe, dt); } camera(dt); spin.forEach((s, i) => { s.rotation.y = S.t * .5 + i; s.position.y = 6.3 + Math.sin(S.t + i) * .1; }); for (const l of flash) l.intensity *= Math.exp(-dt * 9);
-  if (dt) for (const b of braziers) if (Math.random() < .6) part(b.x + rnd(-.4, .4), b.y + .15, b.z + rnd(-.4, .4), 0, rnd(1, 2.2), 0, Math.random() < .5 ? '#ff5a12' : '#ff9a2e', rnd(.5, .9), rnd(.4, .8), { k: 4, a: .6, grow: -.5 });
+  torch.forEach((l, i) => { l.intensity = 62 * (.82 + .12 * Math.sin(S.t * 9 + i * 2) + .1 * Math.sin(S.t * 23.7 + i * 5)); });
+  if (dt && Math.random() < .35) { const a = rnd(TAU), r = rnd(3, 22); part(Math.sin(a) * r, rnd(.2, 5), Math.cos(a) * r, rnd(.2, .7), rnd(.15, .6), rnd(-.3, .3), Math.random() < .6 ? '#ff6a22' : '#8a8f99', rnd(.025, .06), rnd(3, 6), { k: 2.2, a: .7, d: .1 }); } // 떠다니는 불티와 재
+  if (dt) for (const b of braziers) if (Math.random() < .85) part(b.x + rnd(-.4, .4), b.y + .15, b.z + rnd(-.4, .4), 0, rnd(1, 2.2), 0, Math.random() < .5 ? '#ff5a12' : '#ff9a2e', rnd(.5, .9), rnd(.4, .8), { k: 4, a: .6, grow: -.5 });
   window.SPY?.(cam); hud(dt); render(dt);
 }
 addEventListener('resize', resize); if (touch) Q.level = 1; if ([0, 1, 2].includes(store.get('qual'))) { Q.level = store.get('qual'); Q.fixed = 1; } pixel(1); resize(); show('menu'); screen('title'); pickers();
-window.duel = { sound, shoulder, SPEC, play, S, KEYS, step, tick, draw, get me() { return me; }, get foe() { return foe; }, get net() { return net; }, get room() { return room; }, practice, covers, wearCover, Q, held, startCine, stepCine, doCast, startMatch, beginRound };
+window.duel = { sound, shoulder, SPEC, play, S, KEYS, step, tick, draw, get me() { return me; }, get foe() { return foe; }, get net() { return net; }, get room() { return room; }, practice, covers, wearCover, walls, wearWall, Q, held, startCine, stepCine, doCast, startMatch, beginRound };
 requestAnimationFrame(frame);
 (async () => { for (const k of [S.el, ...KEYS]) await people(k).catch(() => {}); })(); // 친구가 어떤 원소를 골라도 바로 나오게 미리 받는다
 (async () => {
