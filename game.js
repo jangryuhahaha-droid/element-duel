@@ -7,8 +7,9 @@ import { glyph, mouse } from './icons.js';
 import volt from './volt.js';
 import dark from './dark.js';
 import blood from './blood.js';
+import wood from './wood.js';
 /** 나중에 더한 원소: 파일 하나에 수치, 마법, 궁극기, 효과, AI 가 다 들어 있다 */
-const MORE = { volt, dark, blood };
+const MORE = { volt, dark, blood, wood };
 import { CHARGE, RAISE, SEAL, mage, pose, reset, castPose, KICK, HIT, people, COMBOS, READY } from './body.js';
 const $ = id => document.getElementById(id), UP = V(0, 1, 0), DT = 1 / 60;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -122,7 +123,7 @@ function fighter(k, side, sim, name) {
   scene.add(f.model); return f;
 }
 function place(f) {
-  f.pos.set(0, 0, f.side ? -17 : 17); f.vel.set(0, 0, 0); f.yaw = f.side ? Math.PI : 0; f.pitch = 0; f.hp = f.el.hp; f.cd = Array(SK).fill(0); f.armor = f.root = f.slow = f.burn = f.dash = f.free = f.busy = f.hits = f.rest = f.want = f.heavy = 0; f.wind = null; f.air = false; f.fall = f.hide = f.veil = f.haste = f.orbs = f.edge = f.bindFx = 0;
+  f.pos.set(0, 0, f.side ? -17 : 17); f.vel.set(0, 0, 0); f.yaw = f.side ? Math.PI : 0; f.pitch = 0; f.hp = f.el.hp; f.cd = Array(SK).fill(0); f.armor = f.root = f.slow = f.burn = f.dash = f.free = f.busy = f.hits = f.rest = f.want = f.heavy = 0; f.wind = null; f.air = false; f.fall = f.hide = f.veil = f.haste = f.orbs = f.pats = f.edge = f.bindFx = 0;
   f.model.visible = true; f.in = { x: 0, z: 0, jump: false, b: Array(SK).fill(0) }; f.buf = []; reset(f.model);
 }
 function stepFighter(f, dt) {

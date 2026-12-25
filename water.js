@@ -17,7 +17,7 @@ export function jet(r, o = {}) {
 /** 휘는 밧줄 모양 물: draw(점들, 굵기)로 매번 다시 잇는다. mats 를 주면 물 대신 그 재질 두 장을 입힌다 */
 export function rope(n, m = 14, mats) {
   const g = new T.BufferGeometry(), c = (n + 1) * (m + 1), P = new Float32Array(c * 3), N = new Float32Array(c * 3), u = [], ix = [];
-  for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { u.push(j / m, i / n); if (i < n && j < m) { const a = i * (m + 1) + j, b = a + m + 1; ix.push(a, a + 1, b, b, a + 1, b + 1); } }
+  for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { u.push(j / m, i / n); if (i < n && j < m) { const a = i * (m + 1) + j, b = a + m + 1; mats ? ix.push(a, b, a + 1, b, b + 1, a + 1) : ix.push(a, a + 1, b, b, a + 1, b + 1); } }
   g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); g.setIndex(ix);
   const grp = new T.Group(), a = new T.Mesh(g, mats?.[0] || fluid({ sx: .8, sy: .6, len: 9, speed: -8, amp: .07, foam: .5, twist: 1.2, bump: .02, two: 1 })), b = new T.Mesh(g, mats?.[1] || fluid({ sx: 1.1, sy: .5, bump: .02, len: 9, speed: -11, amp: .13, veil: 1, twist: 2.5 })); a.frustumCulled = b.frustumCulled = false; b.renderOrder = 4; a.renderOrder = 3; grp.add(a, b);
   const t = V(), s = V(), w = V();

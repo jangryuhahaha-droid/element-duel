@@ -246,7 +246,7 @@ setTimeout(wallG, 1500); // 처음 세울 때 멈칫하지 않게 미리 만든�
 /** 무너져 떨어지는 기둥 윗도막 */
 export const topG = () => mergeGeometries([lay(pillar(.88, 2.2, true), 0, 0, 0), lay(slab(2.2, .45, 2.2), 0, 1.25, 0)]);
 export const topM = pbr('#ffffff', { vc: 1, tex: 1, local: 1, rough: 1, scale: .3, nk: 1.15 });
-export const EC = { fire: '#ff6a24', water: '#1c8fd0', wind: '#7fe0ae', earth: '#e0a23a', volt: '#ffd62a', dark: '#7b4dff', blood: '#d0142c', wood: '#6fae34', ice: '#a5dcf7' };
+export const EC = { fire: '#ff6a24', water: '#1c8fd0', wind: '#7fe0ae', earth: '#e0a23a', volt: '#ffd62a', dark: '#7b4dff', blood: '#d0142c', wood: '#7f9440', ice: '#a5dcf7' };
 const KEYS = ['fire', 'water', 'wind', 'earth'];
 const add = (g, m, x = 0, y = 0, z = 0, p = scene, sh = true) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = sh; p.add(o); return o; };
 export const mesh = add;
