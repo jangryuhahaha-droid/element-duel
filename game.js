@@ -5,8 +5,9 @@ import { jet, rope, blob, brook, wyrm } from './water.js';
 import { play, start, listen, volume, song, duck, hush, sound } from './sound.js';
 import { glyph, mouse } from './icons.js';
 import volt from './volt.js';
+import dark from './dark.js';
 /** 나중에 더한 원소: 파일 하나에 수치, 마법, 궁극기, 효과, AI 가 다 들어 있다 */
-const MORE = { volt };
+const MORE = { volt, dark };
 import { CHARGE, RAISE, SEAL, mage, pose, reset, castPose, KICK, HIT, people, COMBOS, READY } from './body.js';
 const $ = id => document.getElementById(id), UP = V(0, 1, 0), DT = 1 / 60;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -109,7 +110,7 @@ function shoulder(f, dist = 2.9) {
 function aimOf(f) {
   const o = eye(f); if (f !== me || S.auto) { const d = dirOf(f.yaw, f.pitch); return { o, d, p: march(o, d, 60, other(f)) }; }
   const c = shoulder(f), p = march(c.p.clone().addScaledVector(c.d, c.l + .5), c.d, 60, other(f)), d = p.clone().sub(o), t = other(f);
-  if (t.hp > 0) { const e = V(t.pos.x, t.pos.y + 1.05, t.pos.z), u = V().subVectors(e, c.p).dot(c.d), q = c.p.clone().addScaledVector(c.d, u); // 조준점이 상대 바로 옆이면 상대가 있는 거리를 겨눈다. 안 그러면 손과 카메라가 떨어진 만큼 옆으로 샌다
+  if (t.hp > 0 && !(t.veil > 0)) { const e = V(t.pos.x, t.pos.y + 1.05, t.pos.z), u = V().subVectors(e, c.p).dot(c.d), q = c.p.clone().addScaledVector(c.d, u); // 조준점이 상대 바로 옆이면 상대가 있는 거리를 겨눈다. 안 그러면 손과 카메라가 떨어진 만큼 옆으로 샌다
     if (u > 3 && u < 45 && p.distanceTo(c.p) > u - 1.2 && q.distanceTo(e) < .9 + u * .025) { const g = V().subVectors(e, q); p.copy(q).addScaledVector(g, Math.min(1, .55 / (g.length() || 1))); d.subVectors(p, o); } }
   return d.length() < 1.6 ? { o, d: c.d, p } : { o, d: d.normalize(), p };
 }
@@ -125,9 +126,9 @@ function place(f) {
 }
 function stepFighter(f, dt) {
   for (let i = 0; i < SK; i++) f.cd[i] = Math.max(0, f.cd[i] - dt);
-  if (!f.sim) return;
+  if (f.veil > 0) f.veil -= dt; if (!f.sim) return;
   const I = f.in, on = S.ph === 'play' && f.hp > 0, w = on && f.root <= 0 && !(f.kt > 0); f.kt = Math.max(0, (f.kt || 0) - dt);
-  let l = Math.hypot(I.x, I.z); const k = l > 1 ? 1 / l : 1, x = I.x * k, z = I.z * k, sp = f.el.spd * (f.slow > 0 ? .55 : 1) * (f.heavy > 0 ? .7 : 1) * (l ? 1 - .1 * Math.abs(x) / (Math.hypot(x, z) || 1) * (z > -.1) - .14 * Math.max(0, z) : 1), c = Math.cos(f.yaw), s = Math.sin(f.yaw);
+  let l = Math.hypot(I.x, I.z); const k = l > 1 ? 1 / l : 1, x = I.x * k, z = I.z * k, sp = f.el.spd * (f.slow > 0 ? .55 : 1) * (f.veil > 0 ? 1.25 : 1) * (f.heavy > 0 ? .7 : 1) * (l ? 1 - .1 * Math.abs(x) / (Math.hypot(x, z) || 1) * (z > -.1) - .14 * Math.max(0, z) : 1), c = Math.cos(f.yaw), s = Math.sin(f.yaw);
   let tx = w ? (c * x + s * z) * sp : 0, tz = w ? (-s * x + c * z) * sp : 0;
   if (f.dash > 0) { f.dash -= dt; f.vel.x = f.dv.x; f.vel.z = f.dv.z; f.vel.y = Math.max(f.vel.y, 0); }
   else { const g = 1 - Math.exp(-dt * (f.free > 0 ? 1.2 : f.air ? 4 : 13)); f.vel.x += (tx - f.vel.x) * g; f.vel.z += (tz - f.vel.z) * g; }
@@ -165,12 +166,13 @@ function zip(f, to, t = .1) { f.hide = t + .03; if (!f.sim) return; const a = f.
 function rest(f) { f.cd[0] = Math.max(f.cd[0], f.el.sk[0][2] * f.hits / 3); f.hits = 0; }
 /** 기본 공격의 휘두르는 몸짓. 마법은 조금 뒤에 나간다 */
 function swing(f, n) { castPose(f.model, COMBOS[f.k] + n, 0, 1.16); f.model.A.rel = COMBO[f.k].w[n]; sfx(n === 2 ? 'swingbig' : 'swing', eye(f), { gap: .02 }); }
-function doCast(f, i, a) { if (i && ACT[f.k][i] >= 0) castPose(f.model, ACT[f.k][i], sideOf(a.id) < 0 ? 1 : 0); CAST[f.k][i](f, a); }
+function doCast(f, i, a) { if (i && ACT[f.k][i] >= 0) castPose(f.model, ACT[f.k][i], sideOf(a.id) < 0 ? 1 : 0); if (f.veil > 0 && i !== 4) { f.veil = 0; f.edge = S.t + 1.2; } CAST[f.k][i](f, a); }
 
 /** 피해는 맞는 쪽 컴퓨터가 정한다. 온라인에서는 결과를 상대에게 알려 준다 */
 function hurt(t, amt, by, o = {}) {
   if (S.ph !== 'play' || t.hp <= 0 || !t.sim) return;
   amt *= DMG * (o.u ? ULTX : 1) * (t.armor > 0 ? (by.k === 'water' ? .75 : .5) : 1); if (by.k + t.k === 'windearth' || by.k + t.k === 'earthwind') amt *= 1; else if (EL[by.k].beats === t.k) amt *= ADV; else if (EL[t.k].beats === by.k) amt *= .92; if (S.mode === 'ai' && by === foe && !S.auto) amt *= DIFF[S.dif].dmg; // 바람은 기술만으로도 땅을 크게 앞서서 수치로는 되레 눌러 둔다. 상성이 불리하면 덜 아프게
+  if (by.edge > S.t) amt *= 1.3; // 숨어 있다가 때리면 더 아프다
   t.hp = Math.max(0, t.hp - amt);
   if (o.k) { if (t.k === 'earth') o.k.multiplyScalar(.6); t.vel.add(o.k); if (o.k.y > 1) t.air = true; t.free = .35; }
   if (o.trap) { t.root = o.trap; t.vel.set(0, 0, 0); SND.trap(t.pos); } if (o.slow) t.slow = o.slow; if (o.burn) t.burn = o.burn;
@@ -638,14 +640,15 @@ const CAST = {
 function shakeAt(p, k) { S.shake = Math.max(S.shake, k / (1 + p.distanceTo(cam.position) * .07)); }
 function stepFx(dt) { for (const e of [...fx]) runFx(e, dt); }
 function runFx(e, dt) { { e.e += dt; const q = Math.min(1, e.e / e.t); e.up?.(dt, q, e); if (e.e >= e.t) { fx.splice(fx.indexOf(e), 1); if (e.m) free(e.m); e.end?.(); } } }
-function clearFx() { if (S.cine || S.cq?.length) stopCine(); for (const f of [me, foe]) if (f) { dropProp(f); f.chg = null; } S.md = null; ui.wash = 0; for (const s of [...shots]) endShot(s, null); for (const e of fx) { if (e.m) free(e.m); } const old = fx; fx = []; S.ph0 = S.ph; for (const e of old) if (e.wall) e.end(); hazards.length = 0; for (const o of [...scene.children]) if (o.geometry === ringG) free(o); }
+function clearFx() { if (S.cine || S.cq?.length) stopCine(); for (const f of [me, foe]) if (f) { dropProp(f); f.chg = f.decoy = null; } S.md = null; ui.wash = 0; for (const s of [...shots]) endShot(s, null); for (const e of fx) { if (e.m) free(e.m); } const old = fx; fx = []; S.ph0 = S.ph; for (const e of old) if (e.wall) e.end(); hazards.length = 0; for (const o of [...scene.children]) if (o.geometry === ringG) free(o); }
 
 /* ═════ AI ═════ */
 const brain = f => f.ai || (f.ai = { t: 0, st: 1, stt: 0, ex: 0, ey: 0, gx: 0, gy: 0, see: false, jam: 0, lp: V(), rest: 0, dg: 0 });
 function think(f, dt) {
-  const A = brain(f), D = DIFF[S.dif], t = other(f), I = f.in; I.b = Array(SK).fill(0); I.jump = false; if (S.ph !== 'play' || t.hp <= 0) { I.x = I.z = 0; return; }
+  const A = brain(f), D = DIFF[S.dif], t = other(f).decoy || other(f), I = f.in; // 분신이 있으면 속는다
+  I.b = Array(SK).fill(0); I.jump = false; if (S.ph !== 'play' || t.hp <= 0) { I.x = I.z = 0; return; }
   const dx = t.pos.x - f.pos.x, dz = t.pos.z - f.pos.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
-  if ((A.t -= dt) < 0) { A.t = .12; A.see = sees(f, t); A.gx = rnd(-1, 1) * D.err; A.gy = rnd(-1, 1) * D.err * .7; if (f.pos.distanceTo(A.lp) < .12 && Math.hypot(I.x, I.z) > .3) { if (++A.jam > 3) { A.st *= -1; A.jam = 0; I.jump = true; } } else A.jam = 0; A.lp.copy(f.pos); }
+  if ((A.t -= dt) < 0) { A.t = .12; A.see = !(t.veil > 0) && sees(f, t); A.gx = rnd(-1, 1) * D.err; A.gy = rnd(-1, 1) * D.err * .7; if (f.pos.distanceTo(A.lp) < .12 && Math.hypot(I.x, I.z) > .3) { if (++A.jam > 3) { A.st *= -1; A.jam = 0; I.jump = true; } } else A.jam = 0; A.lp.copy(f.pos); }
   if ((A.stt -= dt) < 0) { A.stt = rnd(.6, 1.7); A.st = Math.random() < .5 ? 1 : -1; if (Math.random() < .25) I.jump = true; } A.rest = A.rest > 0 ? A.rest - dt : Math.random() < dt * (1 - D.fire) * 2.5 ? rnd(.4, 1) : 0;
   let wx, wz; const want = { fire: 11, water: 14, wind: 9, earth: 10 }[f.k] ?? MORE[f.k].want;
   { const go = A.see ? clamp((dist - want) / 4, -1, 1) : 1, s = A.st * (A.see ? .9 : .75); wx = nx * go - nz * s; wz = nz * go + nx * s; }
@@ -882,7 +885,7 @@ function control() {
 function aimStep(dt) {
   if (!me || S.auto) { look = [0, 0]; return; } const k = (held.ArrowLeft ? 1 : 0) - (held.ArrowRight ? 1 : 0), v = (held.ArrowUp ? 1 : 0) - (held.ArrowDown ? 1 : 0);
   if (me.hp > 0) { me.yaw += look[0] + k * dt * 2.2; me.pitch = clamp(me.pitch + look[1] + v * dt * 1.6, -1.5, 1.5); } look = [0, 0];
-  if (touch && foe.hp > 0 && S.ph === 'play') { const d = eye(foe).sub(eye(me)); d.y -= .5; d.copy(eye(foe)).sub(cam.position); d.y -= .5; const y = wrap(Math.atan2(-d.x, -d.z) - me.yaw), p = Math.atan2(d.y, Math.hypot(d.x, d.z)) - me.pitch; if (Math.abs(y) < .14 && Math.abs(p) < .16 && sees(me, foe)) { me.yaw += y * dt * 3; me.pitch += p * dt * 2.5; } }
+  if (touch && foe.hp > 0 && !(foe.veil > 0) && S.ph === 'play') { const d = eye(foe).sub(eye(me)); d.y -= .5; d.copy(eye(foe)).sub(cam.position); d.y -= .5; const y = wrap(Math.atan2(-d.x, -d.z) - me.yaw), p = Math.atan2(d.y, Math.hypot(d.x, d.z)) - me.pitch; if (Math.abs(y) < .14 && Math.abs(p) < .16 && sees(me, foe)) { me.yaw += y * dt * 3; me.pitch += p * dt * 2.5; } }
 }
 
 /* ═════ 화면 표시 ═════ */
@@ -956,8 +959,8 @@ function aura(m, k, n = 1) { if (X[k]?.aura) { for (const g of m.hand) X[k].aura
 function draws(f, dt) {
   if (f.hp <= 0 && S.ph !== 'count') { f.fall = Math.min(1, f.fall + dt * 1.8); if (f.fall < 1) burst(V(f.pos.x, f.pos.y + 1, f.pos.z), EC[f.k], 2, 3, .2, .8, { k: 3, g: -2 }); } else f.fall = 0;
   const C = S.cine; if (C && C.f !== f) dt = 0; pose(f.model, C && C.f === f ? { ...f, vel: V(), root: 0 } : f, dt, (x, z, y) => floorAt(x, z, y, 0), k => { sfx('step', f.pos, { v: .5 + k * .8, gap: .09 }); if (k > .4) smoke(f.pos, 3, .7, '#a08a70', .4); });
-  if (f.hide > 0) f.hide -= dt; f.model.visible = !(f.hide > 0); if (f.root > 0 && f.hp > 0 && other(f).k !== 'water') { f.model.cage.visible = false; X[other(f).k]?.bind?.(f, dt); }
-  if (dt && !(f.hide > 0) && f.model.d && f.hp > 0 && (f.model.A.combat > 0 && Math.random() < .45 || f.model.A.rel > 0)) aura(f.model, f.k, f.model.A.rel > 0 ? 3 : 1); f.model.A.rel -= dt;
+  if (f.hide > 0) f.hide -= dt; f.model.visible = !(f.hide > 0) && !(f.veil > 0 && f !== me); if (f.root > 0 && f.hp > 0 && other(f).k !== 'water') { f.model.cage.visible = false; X[other(f).k]?.bind?.(f, dt); }
+  if (dt && !(f.hide > 0) && !(f.veil > 0) && f.model.d && f.hp > 0 && (f.model.A.combat > 0 && Math.random() < .45 || f.model.A.rel > 0)) aura(f.model, f.k, f.model.A.rel > 0 ? 3 : 1); f.model.A.rel -= dt;
   if (f.burn > 0 && f.hp > 0 && Math.random() < .5) fire(V(f.pos.x, f.pos.y + 1, f.pos.z), 1, .8, .4);
 }
 function camera(dt) {

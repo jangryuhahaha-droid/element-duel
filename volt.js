@@ -1,7 +1,8 @@
 // 번개: 눈 깜짝할 새 파고들어 때리는 암살자. 체력이 낮다. 수치는 맨 위, 마법은 make 안에 있다
 const C = '#ffd62a', HOT = '#fff0b4', BLUE = '#8fb4ff';
+import { loft, curl } from './shape.js';
 export default {
-  el: { n: 'Lightning', c: '#ffe45c', hp: 330, spd: 7.3, beats: '', about: 'Blinks in, strikes in a flash and is gone. Low health.', sk: [
+  el: { n: 'Lightning', c: '#ffe45c', hp: 330, spd: 7.3, beats: 'dark', about: 'Blinks in, strikes, is gone. Low health. Strong against Shadow.', sk: [
     ['Spark Combo', 'Two quick bolts, then a forked thunderbolt', 1.9],
     ['Flash Strike', 'Blink to the enemy you aim at and slash', 5],
     ['Ball Lightning', 'A drifting orb that shocks anyone near it', 7],
@@ -85,8 +86,6 @@ export default {
     const jag = s => { if ((s.jt = (s.jt || 0) - 1) < 0) { s.jt = 1; s.m.jit(); } };
     /** 용의 머리: 단면을 이어 붙인 해골과 턱, 휘어진 뿔과 갈기. 앞은 +z */
     function skull(skin, horn, eye) {
-      const loft = (S, seg = 14) => { const P = [], ix = []; S.forEach(([z, w, t, b, n = 2.6], i) => { for (let j = 0; j < seg; j++) { const a = j / seg * TAU, c = Math.cos(a), q = Math.sin(a), e = 2 / n; P.push(Math.sign(c) * Math.abs(c) ** e * w, (t + b) / 2 + Math.sign(q) * Math.abs(q) ** e * (t - b) / 2, z); if (i) { const k = (j + 1) % seg, A = (i - 1) * seg; ix.push(A + j, A + k, A + seg + j, A + k, A + seg + k, A + seg + j); } } }); const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(P, 3)); g.setIndex(ix); const f = g.toNonIndexed(); f.computeVertexNormals(); return f; };
-      const curl = (pts, r) => { const c = new T.CatmullRomCurve3(pts.map(p => V(...p))), n = 14, g = new T.TubeGeometry(c, n, 1, 6), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const k = Math.floor(i / 7), o = c.getPointAt(k / n), w = r * (1 - k / n) ** .8 + .004; p.setXYZ(i, o.x + (p.getX(i) - o.x) * w, o.y + (p.getY(i) - o.y) * w, o.z + (p.getZ(i) - o.z) * w); } g.computeVertexNormals(); return g; };
       const g = new T.Group(), add = (to, geo, m) => { const o = new T.Mesh(geo, m); to.add(o); return o; }, spike = (to, x, y, z, h, r, rx, rz = 0) => { const o = add(to, new T.ConeGeometry(r, h, 5).translate(0, h / 2, 0), horn); o.position.set(x, y, z); o.rotation.set(rx, 0, rz); };
       add(g, loft([[-1, .34, .34, -.36], [-.62, .56, .56, -.38], [-.2, .62, .66, -.24], [.12, .52, .6, -.14], [.4, .38, .4, -.1], [.8, .3, .28, -.1], [1.2, .29, .27, -.1], [1.46, .28, .34, -.1], [1.66, .2, .24, -.09], [1.76, .06, .08, -.04]]), skin);
       const jaw = new T.Group(); jaw.position.set(0, -.14, -.25); g.add(jaw); g.jaw = jaw; add(jaw, loft([[-.1, .44, .02, -.3], [.4, .36, -.02, -.28], [1, .25, -.02, -.22], [1.5, .22, .02, -.22], [1.78, .1, .02, -.12]]), skin);
