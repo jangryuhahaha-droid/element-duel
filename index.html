@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <title>Element Duel</title>
-<meta name="description" content="A one-on-one elemental wizard duel in third person. Pick fire, water, wind or earth and fight the AI or a friend online.">
+<meta name="description" content="A one-on-one elemental wizard duel in third person. Pick your element and fight the AI or a friend online.">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <link rel="icon" href="ui/fire_face.png">
 <style>
@@ -58,7 +58,7 @@ input:not([type=range]){font:inherit;font-size:20px;color:inherit;background:#00
 .touch .mi{padding-left:12px;text-align:center}.touch .list{justify-items:center}.touch .mi::before{display:none}
 /* 캐릭터 고르기 */
 #pick{gap:clamp(8px,1.8vh,18px);justify-content:space-between}
-.slots{display:grid;grid-template-columns:repeat(4,clamp(64px,min(9vw,14vh),108px));gap:14px;margin-top:10px}
+.slots{display:grid;grid-auto-flow:column;grid-auto-columns:clamp(44px,min(7.4vw,13vh),96px);gap:clamp(10px,1.1vw,16px);margin-top:10px}
 .slots button{position:relative;padding:0;background:none;aspect-ratio:1;box-shadow:0 0 0 3px #15130f,0 0 0 5px #8a6a35}
 .slots img{width:100%;height:100%;display:block;image-rendering:pixelated;filter:brightness(.62) saturate(.8)}
 .slots button:hover img,.slots .a img,.slots .b img{filter:none}
@@ -74,9 +74,9 @@ input:not([type=range]){font:inherit;font-size:20px;color:inherit;background:#00
 .foot{display:flex;flex-wrap:wrap;justify-content:center;gap:12px;align-items:center}
 .pname{position:absolute;bottom:3vh;font:400 clamp(30px,4.4vw,54px)/1 var(--bf);text-shadow:3px 3px 0 #000;margin:0;max-width:26vw}#p1n{left:3vw;color:#ff8b7a}#p2n{right:3vw;color:#8cc4ff;text-align:right}
 .lone #p2n{opacity:.7}
-@media (max-aspect-ratio:1/1){#pick{justify-content:flex-end}#pick .head{position:absolute;top:70px;left:0;right:0}.pname{top:118px;bottom:auto;max-width:44vw;font-size:26px}.slots{grid-template-columns:repeat(4,1fr);width:100%;max-width:440px}.pinfo li small{display:none}.pinfo li{align-items:center}}
+@media (max-aspect-ratio:1/1){#pick{justify-content:flex-end}#pick .head{position:absolute;top:70px;left:0;right:0}.pname{top:118px;bottom:auto;max-width:44vw;font-size:26px}.slots{grid-auto-flow:row;grid-template-columns:repeat(5,1fr);width:100%;max-width:440px}.pinfo li small{display:none}.pinfo li{align-items:center}}
 @media (min-aspect-ratio:1/1) and (max-width:1050px),(max-height:620px) and (min-aspect-ratio:1/1){.pinfo li small{display:none}.pinfo ul{grid-template-columns:repeat(4,auto)}.pinfo li{align-items:center}.pinfo p{margin-bottom:4px;font-size:16px}.pinfo li b{font-size:16px}}
-@media (max-height:480px){.scr{gap:8px}.cab{display:none}#logo{font-size:70px;margin-top:0}.go,.sub{font-size:24px;min-height:44px}.pan{padding:14px 16px;gap:8px}.pinfo h3{display:none}.pinfo{padding:6px 12px}.slots{gap:12px}#pick .head{font-size:34px}.list{margin-bottom:4vh}}
+@media (max-height:480px){.scr{gap:8px}.cab{display:none}#logo{font-size:70px;margin-top:0}.go,.sub{font-size:24px;min-height:44px}.pan{padding:14px 16px;gap:8px}.pinfo h3{display:none}.pinfo{padding:6px 12px}#pick .head{font-size:34px}.list{margin-bottom:4vh}}
 /* VS 화면 */
 #vs{position:fixed;inset:0;overflow:hidden;background:#16171a}
 #vs>div{position:absolute;inset:0;display:flex;align-items:flex-end;background:repeating-linear-gradient(100deg,#0000 0 26px,#0003 26px 52px),radial-gradient(circle at 50% 62%,color-mix(in srgb,var(--c) 45%,#5c5a56),#25262a 85%)}

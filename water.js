@@ -14,15 +14,15 @@ export function jet(r, o = {}) {
   g.put(o.len ?? 2); return g;
 }
 
-/** 휘는 밧줄 모양 물: draw(점들, 굵기)로 매번 다시 잇는다 */
-export function rope(n, m = 14) {
+/** 휘는 밧줄 모양 물: draw(점들, 굵기)로 매번 다시 잇는다. mats 를 주면 물 대신 그 재질 두 장을 입힌다 */
+export function rope(n, m = 14, mats) {
   const g = new T.BufferGeometry(), c = (n + 1) * (m + 1), P = new Float32Array(c * 3), N = new Float32Array(c * 3), u = [], ix = [];
   for (let i = 0; i <= n; i++) for (let j = 0; j <= m; j++) { u.push(j / m, i / n); if (i < n && j < m) { const a = i * (m + 1) + j, b = a + m + 1; ix.push(a, a + 1, b, b, a + 1, b + 1); } }
   g.setAttribute('position', new T.BufferAttribute(P, 3)); g.setAttribute('normal', new T.BufferAttribute(N, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(u, 2)); g.setIndex(ix);
-  const grp = new T.Group(), a = new T.Mesh(g, fluid({ sx: .8, sy: .6, len: 9, speed: -8, amp: .07, foam: .5, twist: 1.2, bump: .02, two: 1 })), b = new T.Mesh(g, fluid({ sx: 1.1, sy: .5, bump: .02, len: 9, speed: -11, amp: .13, veil: 1, twist: 2.5 })); a.frustumCulled = b.frustumCulled = false; b.renderOrder = 4; a.renderOrder = 3; grp.add(a, b);
+  const grp = new T.Group(), a = new T.Mesh(g, mats?.[0] || fluid({ sx: .8, sy: .6, len: 9, speed: -8, amp: .07, foam: .5, twist: 1.2, bump: .02, two: 1 })), b = new T.Mesh(g, mats?.[1] || fluid({ sx: 1.1, sy: .5, bump: .02, len: 9, speed: -11, amp: .13, veil: 1, twist: 2.5 })); a.frustumCulled = b.frustumCulled = false; b.renderOrder = 4; a.renderOrder = 3; grp.add(a, b);
   const t = V(), s = V(), w = V();
   grp.draw = (pt, rad) => { for (let i = 0; i <= n; i++) { t.subVectors(pt[Math.min(n, i + 1)], pt[Math.max(0, i - 1)]).normalize(); s.crossVectors(t, Math.abs(t.y) > .95 ? Z : UP).normalize(); w.crossVectors(s, t); const r = rad(i / n); for (let j = 0; j <= m; j++) { const q = j / m * Math.PI * 2, x = Math.cos(q), y = Math.sin(q), k = (i * (m + 1) + j) * 3; for (let d = 0; d < 3; d++) { const v = s.getComponent(d) * x + w.getComponent(d) * y; N[k + d] = v; P[k + d] = pt[i].getComponent(d) + v * r; } } } g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = true; };
-  grp.fade = (op, cut = 0) => { for (const e of [a, b]) { e.material.uniforms.op.value = op; e.material.uniforms.cut.value = cut; } }; return grp;
+  grp.fade = (op, cut = 0) => { for (const e of [a, b]) if (e.material.uniforms) { e.material.uniforms.op.value = op; e.material.uniforms.cut.value = cut; } }; return grp;
 }
 
 const ballG = keep(new T.SphereGeometry(1, 40, 28)), floorG = keep(new T.PlaneGeometry(1, 1, 14, 40).rotateX(-Math.PI / 2));
@@ -36,10 +36,10 @@ const hornG = keep(new T.ConeGeometry(1, 1, 10, 6).translate(0, .5, 0)), eyeM = 
 export function brook(w, l) { const m = new T.Mesh(floorG, fluid({ flat: 1, two: 1, thin: 1, sx: 1.3, sy: .55, len: l, speed: 3.2, amp: .05, foam: .42, op: 0 })); m.scale.set(w, 1, l); m.renderOrder = 1; return m; }
 
 /** 물의 용 머리: 앞(+z)을 본다. jaw 를 돌리면 입을 벌린다 */
-export function wyrm() {
-  const g = new T.Group(), skin = o => { const m = fluid({ sx: 1.6, sy: 1.6, len: 1, speed: 3, twist: .3, amp: .05, foam: .35, bump: .03, ...o }); m.fragmentShader = m.fragmentShader.replace('smoothstep(1.,.8,u.y)', '1.'); return m; }, a = skin(), w = skin({ foam: 1.1 }), add = (to, geo, mat, s, p, r = [0, 0, 0]) => { const m = new T.Mesh(geo, mat); m.scale.set(...s); m.position.set(...p); m.rotation.set(...r); m.renderOrder = 3; to.add(m); return m; };
+export function wyrm(mats) {
+  const g = new T.Group(), skin = o => { if (mats) return mats[o ? 1 : 0]; const m = fluid({ sx: 1.6, sy: 1.6, len: 1, speed: 3, twist: .3, amp: .05, foam: .35, bump: .03, ...o }); m.fragmentShader = m.fragmentShader.replace('smoothstep(1.,.8,u.y)', '1.'); return m; }, a = skin(), w = skin({ foam: 1.1 }), add = (to, geo, mat, s, p, r = [0, 0, 0]) => { const m = new T.Mesh(geo, mat); m.scale.set(...s); m.position.set(...p); m.rotation.set(...r); m.renderOrder = 3; to.add(m); return m; };
   add(g, ballG, a, [.44, .4, .56], [0, .05, 0]); add(g, ballG, a, [.3, .2, .52], [0, .06, .56]); add(g, ballG, a, [.1, .08, .1], [.13, .22, .96]); add(g, ballG, a, [.1, .08, .1], [-.13, .22, .96]);
   const j = new T.Group(); j.position.set(0, -.12, .1); g.add(j); g.jaw = j; add(j, ballG, a, [.24, .12, .52], [0, -.06, .42]);
-  for (const s of [-1, 1]) { add(g, hornG, w, [.1, .85, .1], [.2 * s, .3, -.1], [-1.95, 0, -.3 * s]); add(g, hornG, w, [.07, .5, .07], [.36 * s, .06, -.1], [-1.75, 0, -.8 * s]); add(g, ballG, eyeM, [.07, .06, .09], [.25 * s, .24, .33]); add(g, hornG, w, [.035, .2, .035], [.17 * s, -.02, .86], [Math.PI, 0, 0]); add(g, hornG, w, [.035, .2, .035], [.21 * s, -.02, .66], [Math.PI, 0, 0]); add(j, hornG, w, [.03, .16, .03], [.13 * s, 0, .74]); }
+  for (const s of [-1, 1]) { add(g, hornG, w, [.1, .85, .1], [.2 * s, .3, -.1], [-1.95, 0, -.3 * s]); add(g, hornG, w, [.07, .5, .07], [.36 * s, .06, -.1], [-1.75, 0, -.8 * s]); add(g, ballG, mats?.[2] || eyeM, [.07, .06, .09], [.25 * s, .24, .33]); add(g, hornG, w, [.035, .2, .035], [.17 * s, -.02, .86], [Math.PI, 0, 0]); add(g, hornG, w, [.035, .2, .035], [.21 * s, -.02, .66], [Math.PI, 0, 0]); add(j, hornG, w, [.03, .16, .03], [.13 * s, 0, .74]); }
   g.scale.setScalar(1.25); return g;
 }

@@ -246,7 +246,7 @@ setTimeout(wallG, 1500); // 처음 세울 때 멈칫하지 않게 미리 만든�
 /** 무너져 떨어지는 기둥 윗도막 */
 export const topG = () => mergeGeometries([lay(pillar(.88, 2.2, true), 0, 0, 0), lay(slab(2.2, .45, 2.2), 0, 1.25, 0)]);
 export const topM = pbr('#ffffff', { vc: 1, tex: 1, local: 1, rough: 1, scale: .3, nk: 1.15 });
-export const EC = { fire: '#ff6a24', water: '#1c8fd0', wind: '#7fe0ae', earth: '#e0a23a' };
+export const EC = { fire: '#ff6a24', water: '#1c8fd0', wind: '#7fe0ae', earth: '#e0a23a', volt: '#ffd62a', dark: '#7b4dff', blood: '#d0142c', wood: '#6fae34', ice: '#a5dcf7' };
 const KEYS = ['fire', 'water', 'wind', 'earth'];
 const add = (g, m, x = 0, y = 0, z = 0, p = scene, sh = true) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = sh; p.add(o); return o; };
 export const mesh = add;
@@ -421,11 +421,11 @@ void main(){vec3 V=normalize(cameraPosition-W),n=normalize(N);if(!gl_FrontFacing
  al*=op;if(al<.02)discard;gl_FragColor=vec4(c,al);}` });
 }
 
-/** 끓는 불덩이: 겉은 붉고 틈으로 노란 속이 보인다. cut 을 올리면 구멍이 나며 흩어진다 */
+/** 끓는 불덩이: 겉은 붉고 틈으로 노란 속이 보인다. cut 을 올리면 구멍이 나며 흩어진다. c: 겉, 중간, 속의 색 */
 export function plasma(o = {}) {
-  return new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time, op: { value: 1 }, cut: { value: o.cut ?? 0 }, k: { value: o.k ?? 1 }, sc: { value: o.sc ?? 2.2 }, amp: { value: o.amp ?? .35 }, sp: { value: o.speed ?? 1.6 }, sd: { value: rnd(50) } },
+  return new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time, op: { value: 1 }, cut: { value: o.cut ?? 0 }, k: { value: o.k ?? 1 }, sc: { value: o.sc ?? 2.2 }, amp: { value: o.amp ?? .35 }, sp: { value: o.speed ?? 1.6 }, sd: { value: rnd(50) }, c1: { value: V(...(o.c?.[0] || [.55, .02, 0])) }, c2: { value: V(...(o.c?.[1] || [4.2, .62, .04])) }, c3: { value: V(...(o.c?.[2] || [9, 4.2, .9])) } },
     vertexShader: NOISE + 'uniform float time,sc,amp,sp,sd;varying vec3 o,N,W;void main(){o=position;float n=fbm(position*sc*.8+vec3(sd,-time*sp,0.));vec3 p=position*(1.+amp*(n*2.-1.));N=normalize(normalMatrix*normal);vec4 v=modelViewMatrix*vec4(p,1.);W=normalize(-v.xyz);gl_Position=projectionMatrix*v;}',
-    fragmentShader: NOISE + 'uniform float time,sc,sp,op,cut,k,sd;varying vec3 o,N,W;void main(){float f=abs(dot(normalize(N),normalize(W))),n=fbm(o*sc+vec3(sd,-time*sp,time*.4)),h=n*1.35-.12+f*.3-cut;float a=smoothstep(.12,.34,h+f*.22-.08);vec3 c=mix(vec3(.55,.02,.0),vec3(4.2,.62,.04),smoothstep(.2,.55,h));c=mix(c,vec3(9.,4.2,.9),smoothstep(.55,.9,h));gl_FragColor=vec4(c*k,a*op);}' });
+    fragmentShader: NOISE + 'uniform float time,sc,sp,op,cut,k,sd;uniform vec3 c1,c2,c3;varying vec3 o,N,W;void main(){float f=abs(dot(normalize(N),normalize(W))),n=fbm(o*sc+vec3(sd,-time*sp,time*.4)),h=n*1.35-.12+f*.3-cut;float a=smoothstep(.12,.34,h+f*.22-.08);vec3 c=mix(c1,c2,smoothstep(.2,.55,h));c=mix(c,c3,smoothstep(.55,.9,h));gl_FragColor=vec4(c*k,a*op);}' });
 }
 /** 바닥에 갈라진 빛 */
 export function cracks(col, k = 5) {

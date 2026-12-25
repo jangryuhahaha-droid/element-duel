@@ -4,6 +4,9 @@ import { T, V, rnd, clamp, TAU, scene, cam, time, SUN, sun, flash, pbr, energy, 
 import { jet, rope, blob, brook, wyrm } from './water.js';
 import { play, start, listen, volume, song, duck, hush, sound } from './sound.js';
 import { glyph, mouse } from './icons.js';
+import volt from './volt.js';
+/** 나중에 더한 원소: 파일 하나에 수치, 마법, 궁극기, 효과, AI 가 다 들어 있다 */
+const MORE = { volt };
 import { CHARGE, RAISE, SEAL, mage, pose, reset, castPose, KICK, HIT, people, COMBOS, READY } from './body.js';
 const $ = id => document.getElementById(id), UP = V(0, 1, 0), DT = 1 / 60;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -47,6 +50,7 @@ const EL = { // 마법 순서: 좌클릭, Q, E, F, Shift, R, X
     ['Titan Fists', 'Three giant punches. Jump over the spikes', 0],
     ['Rolling Boulder', 'Roll a house-sized boulder at the enemy', 8.5]] }
 };
+for (const [k, m] of Object.entries(MORE)) { KEYS.push(k); EL[k] = m.el; }
 const ULT = 5, SK = 7, KEYN = ['Click', 'Q', 'E', 'F', 'Shift', 'R', 'X'], ROW = [0, 1, 2, 3, 4, 6, 5]; // ROW: 화면에 보이는 순서
 // 마법마다 쓰는 몸동작 (body.js 의 POSE 번호)
 const ACT = { fire: [0, 2, 4, -1, 5, 6, 13], water: [0, 0, 13, 1, 5, 6, 1], wind: [0, 1, 1, 3, 2, 6, 13], earth: [0, 2, 2, 3, 5, 6, 1] };
@@ -57,6 +61,7 @@ const SPEC = { // v 속도, d 피해, r 크기, g 낙하, mag 상대 쪽으로 �
 };
 // 기본 공격 3연타: g 타격 사이 초, w 휘두르기 시작해 쏠 때까지 초. 세 번째 뒤에 쉬는 시간은 위 표의 재사용 초
 const COMBO = { fire: { g: .52, w: [.13, .13, .23] }, water: { g: .48, w: [.13, .13, .22] }, wind: { g: .42, w: [.095, .095, .17] }, earth: { g: .64, w: [.17, .17, .29] } }, BIG = 1.6;
+for (const k in MORE) { ACT[k] = MORE[k].act; COMBO[k] = MORE[k].combo; Object.assign(SPEC, MORE[k].spec); }
 const DIFF = {
   easy: { n: 'Easy', err: .1, lead: .3, turn: 4, fire: .5, dodge: .15, dmg: .75 },
   normal: { n: 'Normal', err: .05, lead: .8, turn: 7, fire: .8, dodge: .45, dmg: 1 },
@@ -115,7 +120,7 @@ function fighter(k, side, sim, name) {
   scene.add(f.model); return f;
 }
 function place(f) {
-  f.pos.set(0, 0, f.side ? -17 : 17); f.vel.set(0, 0, 0); f.yaw = f.side ? Math.PI : 0; f.pitch = 0; f.hp = f.el.hp; f.cd = Array(SK).fill(0); f.armor = f.root = f.slow = f.burn = f.dash = f.free = f.busy = f.hits = f.rest = f.want = f.heavy = 0; f.wind = null; f.air = false; f.fall = 0;
+  f.pos.set(0, 0, f.side ? -17 : 17); f.vel.set(0, 0, 0); f.yaw = f.side ? Math.PI : 0; f.pitch = 0; f.hp = f.el.hp; f.cd = Array(SK).fill(0); f.armor = f.root = f.slow = f.burn = f.dash = f.free = f.busy = f.hits = f.rest = f.want = f.heavy = 0; f.wind = null; f.air = false; f.fall = f.hide = f.veil = f.bind = 0;
   f.model.visible = true; f.in = { x: 0, z: 0, jump: false, b: Array(SK).fill(0) }; f.buf = []; reset(f.model);
 }
 function stepFighter(f, dt) {
@@ -153,6 +158,10 @@ function stepFighter(f, dt) {
 }
 let pid = 0; const sideOf = id => (Math.floor(id) >> 1) & 1 ? -1 : 1; // 오른손과 왼손을 번갈아 쓴다
 /** 한두 번만 치고 끊어도 친 만큼은 쉰다 */
+/** 발밑 o 에서 d 쪽으로 막히지 않고 갈 수 있는 끝 */
+function reach(o, d, L) { const p = o.clone(), q = V(); for (let s = 0; s < L; s += .25) { q.copy(p).addScaledVector(d, Math.min(.25, L - s)); if (Math.hypot(q.x, q.z) > RAD - .2 || cols.some(c => q.y < c.top - .42 && near(c, q.x, q.z)[2] < .47)) break; p.copy(q); } return p; }
+/** 눈 깜짝할 새 옮겨 간다. 옮기는 동안 몸이 보이지 않는다 */
+function zip(f, to, t = .1) { f.hide = t + .03; if (!f.sim) return; const a = f.pos.clone(); f.dash = f.root = 0; addFx(t, { up(dt, q) { f.pos.x = a.x + (to.x - a.x) * q; f.pos.z = a.z + (to.z - a.z) * q; f.pos.y = Math.max(f.pos.y, to.y); f.vel.set(0, 0, 0); } }); }
 function rest(f) { f.cd[0] = Math.max(f.cd[0], f.el.sk[0][2] * f.hits / 3); f.hits = 0; }
 /** 기본 공격의 휘두르는 몸짓. 마법은 조금 뒤에 나간다 */
 function swing(f, n) { castPose(f.model, COMBOS[f.k] + n, 0, 1.16); f.model.A.rel = COMBO[f.k].w[n]; sfx(n === 2 ? 'swingbig' : 'swing', eye(f), { gap: .02 }); }
@@ -205,7 +214,9 @@ const ground = (p, max, o) => { const g = p.clone(); if (o) { const d = Math.hyp
 
 const fireM = keep(plasma({ k: 1.15 })), tailM = keep(energy('#ffb850', '#ff3a08', { k: 3, speed: 7, sx: 6, sy: 3, cut: .3 })), tailG = keep(new T.CylinderGeometry(1, .05, 1, 20, 8, true).rotateX(Math.PI / 2).translate(0, 0, -.5));
 function comet(r, len) { const g = new T.Group(), b = new T.Mesh(ball, fireM), t = new T.Mesh(tailG, tailM), c = new T.Mesh(ball, hotM); b.scale.setScalar(r); c.scale.setScalar(r * .5); t.scale.set(r * 1.1, r * 1.1, len); g.add(b, c, t); return g; }
+const SHOT = {}, X = {}; // 나중에 더한 원소의 탄 모양과 도우미. 아래에서 채운다
 function shotMesh(kind, id, n) {
+  if (SHOT[kind]) return SHOT[kind].mesh(id, n);
   if (kind === 'fire') return comet(.27, 1.7);
   if (kind === 'mega') return comet(.85, 4.6);
   if (kind === 'water') return jet(.34, { len: .6, arc: n === 2 ? [0, .75] : n ? [.95, .3] : [-.95, .3] });
@@ -232,10 +243,11 @@ function strike(f, a) {
 function halo(p, d, c, r) { const m = new T.Mesh(ringG, glowM(c, 4, .8)); m.quaternion.setFromUnitVectors(V(0, 1, 0), d); m.position.copy(p); scene.add(m); addFx(.28, { m, up(dt, q) { m.position.addScaledVector(d, dt * 3); m.scale.setScalar(.1 + r * (1 - (1 - q) ** 3)); m.material.opacity = .8 * (1 - q) ** 1.5; } }); }
 function addShot(f, kind, p, v, id, n) { const m = shotMesh(kind, id, n), big = n === 2; if (big) m.scale.multiplyScalar(1.8); const from = p.clone(); scene.add(m); m.position.copy(p); m.lookAt(V().copy(p).add(v)); let s = SPEC[kind]; if (big) s = { ...s, d: s.d * (s.big || BIG), r: s.r * 1.5, splash: s.splash && s.splash * 1.35, push: s.push || (kind === 'earth' ? 10 : 6) }; shots.push({ f, kind, n, big, s, p: p.clone(), from, v, id, m, t: 3 }); }
 function endShot(s, hit) {
-  const i = shots.indexOf(s); if (i < 0) return; shots.splice(i, 1); if (s.kind === 'water') drain(s, hit); else free(s.m); const p = s.p, c = EC[s.kind] || (s.kind === 'bird' || s.kind === 'mega' ? EC.fire : EC.water);
+  const i = shots.indexOf(s); if (i < 0) return; shots.splice(i, 1); if (s.kind === 'water') drain(s, hit); else if (!SHOT[s.kind]?.fade?.(s, hit)) free(s.m); const p = s.p, c = EC[s.kind] || (s.kind === 'bird' || s.kind === 'mega' ? EC.fire : EC.water);
   if (hit === null) return;
   if (s.big) { ringFx(p, c, s.kind === 'earth' ? 3 : 2.2, .35, 3); shakeAt(p, .22); light(p, c, 90); burst(p, c, 16, 9, .09, .5, { g: 8, k: 4 }); }
-  if (s.kind === 'mega') { fireball(p, 3.5, .7); fireball(V(p.x, p.y + .8, p.z), 2.2, .95); fire(p, 34, 4, 1.7); smoke(p, 14, 2.6, '#2e2622', 1.6); embers(p, 60, 12); ringFx(V(p.x, Math.min(p.y, floorAt(p.x, p.z, p.y) + .1), p.z), '#ff8a3a', 6.5, .5, 6); if (p.y < 2.5) stain(p, '#0a0604', 3.2, .9, 11); light(p, c, 260); SND.boom(p); shakeAt(p, .7); if (hit === me && !S.auto) white('#ff9a50', .35); }
+  if (SHOT[s.kind]) SHOT[s.kind].end(s, hit, p);
+  else if (s.kind === 'mega') { fireball(p, 3.5, .7); fireball(V(p.x, p.y + .8, p.z), 2.2, .95); fire(p, 34, 4, 1.7); smoke(p, 14, 2.6, '#2e2622', 1.6); embers(p, 60, 12); ringFx(V(p.x, Math.min(p.y, floorAt(p.x, p.z, p.y) + .1), p.z), '#ff8a3a', 6.5, .5, 6); if (p.y < 2.5) stain(p, '#0a0604', 3.2, .9, 11); light(p, c, 260); SND.boom(p); shakeAt(p, .7); if (hit === me && !S.auto) white('#ff9a50', .35); }
   else if (s.kind === 'bird') { fireball(p, 1, .35); fire(p, 14, 1.6, .7); burst(p, '#ffb347', 10, 7, .06, .5, { g: 8, k: 8 }); light(p, c, 40); sfx('birdhit', p); }
   else if (s.kind === 'orb') { burst(p, '#c9ffe2', 34, 11, .35, .55, { k: 1.4, a: .4 }); ringFx(p, EC.wind, 3, .4, 3); sfx('orbhit', p); }
   else if (s.kind === 'fire') { fireball(p, s.big ? 2.3 : 1.35, s.big ? .5 : .38); embers(p, s.big ? 26 : 12, 7); fire(p, 16, 2.2, .9); smoke(p, 6, 1.2, '#2e2622'); if (p.y < 1.6) stain(p, '#0c0705', 1.1); burst(p, '#ffb347', 14, 9, .07, .6, { g: 9, k: 8 }); light(p, c, 70); sfx(s.big ? 'firebig' : 'firehit', p, s.big ? { v: .8, r: 1.15 } : {}); }
@@ -253,7 +265,8 @@ function stepShots(dt) {
     }
     for (let i = 0; i < n && !hit; i++) { s.p.addScaledVector(s.v, dt / n); const t = other(s.f); if (t.hp > 0 && inBody(t, s.p, s.s.r)) hit = t; else if (solid(s.p, .05)) hit = 1; }
     s.m.position.copy(s.p);
-    if (s.kind === 'wind') { s.m.rotation.z = s.m.userData.roll; if (Math.random() < .4) part(s.p.x, s.p.y, s.p.z, 0, 0, 0, '#9cf5c6', .22, .25, { k: 1.2, a: .4 }); }
+    if (SHOT[s.kind]) SHOT[s.kind].step?.(s, dt);
+    else if (s.kind === 'wind') { s.m.rotation.z = s.m.userData.roll; if (Math.random() < .4) part(s.p.x, s.p.y, s.p.z, 0, 0, 0, '#9cf5c6', .22, .25, { k: 1.2, a: .4 }); }
     else if (s.kind === 'fire') { for (let i = 0; i < 3; i++) part(s.p.x + rnd(-.08, .08), s.p.y + rnd(-.08, .08), s.p.z + rnd(-.08, .08), s.v.x * .12, .5, s.v.z * .12, i ? '#ff4a0c' : '#ff9a30', rnd(.35, .6) * (s.big ? 1.8 : 1), rnd(.15, .38), { k: 3, a: .55, grow: -1.5 }); if (Math.random() < .5) embers(s.p, 1, 1.6); if (Math.random() < .2) smoke(s.p, 1, .2, '#3a302b', .4); }
     else if (s.kind === 'mega') { for (let i = 0; i < 6; i++) part(s.p.x + rnd(-.55, .55), s.p.y + rnd(-.55, .55), s.p.z + rnd(-.55, .55), s.v.x * .2 + rnd(-1, 1), rnd(-.5, 2), s.v.z * .2 + rnd(-1, 1), i % 3 ? '#ff4a0c' : '#ffa030', rnd(.6, 1.3), rnd(.25, .6), { k: 3, a: .5, grow: -1.2 }); embers(s.p, 1, 3); smoke(s.p, 1, .7, '#3a302b', .8); light(s.p, EC.fire, 55); s.m.children[0].rotation.z += dt * 5; }
     else if (s.kind === 'bird') { const f = Math.sin(S.t * 22 + s.id) * .7; for (const w of s.m.children) if (w.userData.s) w.rotation.z = f * w.userData.s; fire(s.p, 2, .25, .3); }
@@ -262,7 +275,7 @@ function stepShots(dt) {
     else if (s.kind === 'trap') { s.m.rotation.y += dt * 5; s.m.rotation.x += dt * 2; for (let i = 0; i < 2; i++) drop(s.p, .35, V(s.v.x * .35, 1, s.v.z * .35), .22); }
     else { s.m.put(Math.min(s.big ? 14 : 12, s.p.distanceTo(s.from) + .4)); const u = rnd(.2, 3); for (let i = 0; i < (s.big ? 3 : 1); i++) drop(V(s.p.x - s.v.x * u * .016, s.p.y - s.v.y * u * .016, s.p.z - s.v.z * u * .016), s.big ? .4 : .2, V(s.v.x * .3, rnd(-.5, 1.5), s.v.z * .3), s.big ? .3 : .2); }
     if (hit) {
-      const o = { id: s.id, burn: s.s.burn, trap: s.s.trap }; if (hit === 1) chip(s.f, s.p, s.s.d, .55); else hurt(hit, s.s.d, s.f, { ...o, k: V().copy(s.v).setY(0).normalize().multiplyScalar(s.s.push || (s.kind === 'earth' ? 7 : 2.5)).setY(s.s.up || 0) });
+      const o = { id: s.id, burn: s.s.burn, trap: s.s.trap, slow: s.s.slow }; if (hit === 1) chip(s.f, s.p, s.s.d, .55); else hurt(hit, s.s.d, s.f, { ...o, k: V().copy(s.v).setY(0).normalize().multiplyScalar(s.s.push || (s.kind === 'earth' ? 7 : 2.5)).setY(s.s.up || 0) });
       if (s.s.splash) blast(s.f, s.p, s.s.splash, s.s.d * .6, { id: s.id, kn: 4 }, hit); endShot(s, hit);
     } else if ((s.t -= dt) < 0) endShot(s, null);
   }
@@ -297,12 +310,13 @@ function stepCine(dt) {
   if (C.ring > 0 && (C.ring -= dt) <= 0 && f.model.d) { const h = f.model.hand[0].clone().lerp(f.model.hand[1], .5), c = EC[f.k]; light(h.clone().add(V(0, -.55, 0)), c, 3); sfx('seal', null, { v: .9 + C.n * .08, r: .9 + C.n * .07 }); if (!S.auto) for (let i = 0; i < 26; i++) { const a = i / 26 * TAU, r = V(Math.cos(f.yaw), 0, -Math.sin(f.yaw)); part(h.x + r.x * Math.cos(a) * .12, h.y + Math.sin(a) * .12, h.z + r.z * Math.cos(a) * .12, r.x * Math.cos(a) * 1.5, Math.sin(a) * 1.5, r.z * Math.cos(a) * 1.5, c, .035, .35, { k: 5, a: .9, d: 2.5 }); } }
   if (C.n === 3 && e >= CINE[0]) { C.n++; castPose(f.model, RAISE[f.k], 0); sfx('power'); duck(.3, 5); if (!S.auto) $('cine').firstElementChild.className = 'on'; ringFx(V(f.pos.x, f.pos.y, f.pos.z), EC[f.k], 4, .5, 4); }
   if (e > CINE[0] && e < CINE[1] + .5 && f.model.d && !S.auto) surge(f, e - CINE[0]);
-  if (C.n === 4 && e >= CINE[1]) { C.n++; f.prop = PROP[f.k](f, C.d); white(EL[f.k].c, .5); sfx({ fire: 'ult_fire', water: 'ult_water', wind: 'ult_wind', earth: 'rumble' }[f.k]); S.shake = .5; }
+  if (C.n === 4 && e >= CINE[1]) { C.n++; f.prop = PROP[f.k](f, C.d); white(EL[f.k].c, .5); sfx(f.k === 'earth' ? 'rumble' : 'ult_' + f.k); S.shake = .5; }
   if (f.prop && !f.prop.used && e >= CINE[1]) f.prop.pre(e - CINE[1], dt);
   if (e >= CINE[2]) { setMood(f.k, 5); nextCine(); }
 }
 /** 몸에서 솟구치는 기운 */
 function surge(f, e) {
+  if (X[f.k]?.surge) { X[f.k].surge(f, e); light(V(f.pos.x, f.pos.y + 1, f.pos.z), EC[f.k], 20); S.shake = Math.max(S.shake, .1 + e * .1); return; }
   const c = EC[f.k], g = f.pos; for (let i = 0; i < 7; i++) { const a = rnd(TAU), r = rnd(.4, 1.5), v = rnd(3, 8), x = g.x + Math.cos(a) * r, z = g.z + Math.sin(a) * r;
     if (f.k === 'fire') part(x, g.y + rnd(.6), z, -Math.sin(a) * 2, v, Math.cos(a) * 2, i % 2 ? '#ff4a0c' : '#ffa030', rnd(.15, .4), rnd(.3, .6), { k: 3.2, a: .6, grow: -.6 }); else if (f.k === 'water') part(x, g.y, z, -Math.sin(a) * 3, v, Math.cos(a) * 3, '#bfe6f5', rnd(.05, .13), .8, { k: 1.3, a: .9, g: 9, d: .4, drop: 1 }); else if (f.k === 'wind') part(x, g.y + rnd(2), z, -Math.sin(a) * 9, v * .4, Math.cos(a) * 9, i % 2 ? '#c9ffe2' : '#d8cbb0', rnd(.1, .35), .4, { k: 1.4, a: .4 }); else part(x, g.y, z, 0, v * .8, 0, i % 2 ? '#7a6853' : c, i % 2 ? rnd(.1, .28) : rnd(.03, .07), .8, { k: i % 2 ? .8 : 5, a: 1, g: i % 2 ? 7 : -1, smoke: i % 2 }); }
   light(V(g.x, g.y + 1, g.z), c, 20); S.shake = Math.max(S.shake, .1 + e * .1);
@@ -633,7 +647,7 @@ function think(f, dt) {
   const dx = t.pos.x - f.pos.x, dz = t.pos.z - f.pos.z, dist = Math.hypot(dx, dz) || 1, nx = dx / dist, nz = dz / dist;
   if ((A.t -= dt) < 0) { A.t = .12; A.see = sees(f, t); A.gx = rnd(-1, 1) * D.err; A.gy = rnd(-1, 1) * D.err * .7; if (f.pos.distanceTo(A.lp) < .12 && Math.hypot(I.x, I.z) > .3) { if (++A.jam > 3) { A.st *= -1; A.jam = 0; I.jump = true; } } else A.jam = 0; A.lp.copy(f.pos); }
   if ((A.stt -= dt) < 0) { A.stt = rnd(.6, 1.7); A.st = Math.random() < .5 ? 1 : -1; if (Math.random() < .25) I.jump = true; } A.rest = A.rest > 0 ? A.rest - dt : Math.random() < dt * (1 - D.fire) * 2.5 ? rnd(.4, 1) : 0;
-  let wx, wz; const want = { fire: 11, water: 14, wind: 9, earth: 10 }[f.k];
+  let wx, wz; const want = { fire: 11, water: 14, wind: 9, earth: 10 }[f.k] ?? MORE[f.k].want;
   { const go = A.see ? clamp((dist - want) / 4, -1, 1) : 1, s = A.st * (A.see ? .9 : .75); wx = nx * go - nz * s; wz = nz * go + nx * s; }
   const rr = Math.hypot(f.pos.x, f.pos.z); if (rr > 19) { wx -= f.pos.x / rr * 1.2; wz -= f.pos.z / rr * 1.2; }
   for (const h of hazards) { const hx = f.pos.x - h.x, hz = f.pos.z - h.z, l = Math.hypot(hx, hz) || .1; if (l < h.r + 1 && Math.random() < D.dodge + .1) { wx = hx / l * 2; wz = hz / l * 2; } }
@@ -646,6 +660,7 @@ function think(f, dt) {
   const aim = Math.abs(off) < .12, r = Math.random() < dt * 3, ok = A.see && aim;
   if (f.hits) A.wait = rnd(.2, 1) * (1.4 - D.fire); else if (f.cd[0] <= 0) A.wait = (A.wait || 0) - dt; if (ok && A.rest <= 0 && (f.hits || A.wait <= 0)) I.b[0] = 1; // 쉬고 나서도 바로 쏘지 않고 틈을 준다
   const B = I.b, r2_ = Math.random() < dt * 1.6;
+  X[f.k]?.think({ f, A, D, t, I, B, ok, r, r2: r2_, dist, off, threat });
   if (f.k === 'fire') { B[1] = ok && r && dist < 20; B[2] = r2_ && A.see; B[3] = ok && r && dist < 20; B[4] = r && (threat || f.hp < f.el.hp * .35); B[5] = ok; B[6] = ok && r2_ && dist < 17; }
   if (f.k === 'water') { B[1] = ok && r; B[2] = r && A.see && dist < 8 && Math.abs(off) < .5; B[3] = ok && r && dist < 11; B[4] = r && threat; B[5] = ok && dist < 20; B[6] = ok && r2_ && dist < 24; }
   if (f.k === 'wind') { B[1] = (dist < 7 && ok && r) || (threat && threat.p.distanceTo(f.pos) < 6 && Math.random() < D.dodge * .2); B[2] = ok && r2_; B[3] = ok && r2_ && dist < 19; B[4] = r && (threat || dist < 5); B[5] = ok && dist < 16; B[6] = ok && r2_ && dist < 15; I.jump ||= f.air && f.vel.y < 0; }
@@ -684,7 +699,8 @@ function ready() {
 }
 function show1(f, end) { // 동작이 끝나는 순간의 원소 효과
   const h = f.model.hand[0].clone().lerp(f.model.hand[1], end && f.k !== 'earth' ? 0 : .5), c = EC[f.k], g = V(f.pos.x, floorAt(f.pos.x, f.pos.z, f.pos.y + .3, 0), f.pos.z); light(h, c, end ? 22 : 14); ringFx(g, c, end ? 2 : 1.4, .5, 2.5);
-  if (f.k === 'fire') { fire(h, end ? 22 : 12, .7, .35); burst(h, '#ffb347', 12, 4, .04, .6, { g: 6, k: 7 }); sfx('fire', f.pos, { v: .8 }); }
+  if (X[f.k]) X[f.k].show(f, h, g, end);
+  else if (f.k === 'fire') { fire(h, end ? 22 : 12, .7, .35); burst(h, '#ffb347', 12, 4, .04, .6, { g: 6, k: 7 }); sfx('fire', f.pos, { v: .8 }); }
   else if (f.k === 'water') { for (let i = 0; i < 34; i++) { const a = i / 34 * TAU, r = end ? .75 : .95; part(f.pos.x + Math.cos(a) * r, f.pos.y + (end ? .9 : 1.5) + Math.sin(a * 2) * .15, f.pos.z + Math.sin(a) * r, -Math.sin(a) * 2.6, rnd(.4, 1.2), Math.cos(a) * 2.6, '#bfe6f5', rnd(.05, .1), rnd(.5, .8), { k: 1.2, a: .9, g: 3, d: .6, drop: 1 }); } sfx('water', f.pos, { v: .8 }); }
   else if (f.k === 'wind') { for (let i = 0; i < 40; i++) { const a = rnd(TAU), r = rnd(.6, 1.1); part(f.pos.x + Math.cos(a) * r, f.pos.y + rnd(.1, 1.8), f.pos.z + Math.sin(a) * r, -Math.sin(a) * 5, rnd(.3, 1.6), Math.cos(a) * 5, '#c9ffe2', rnd(.12, .28), rnd(.35, .6), { k: 1.2, a: .35 }); } sfx('wind', f.pos); }
   else { smoke(g, end ? 12 : 7, 1.1, '#a08a70', .6); burst(end ? g : h, '#8d7a64', 14, 4.5, .08, .7, { g: 12, k: .8, smoke: 1, a: 1, up: 1 }); sfx('earthhit', f.pos, { v: .7 }); S.shake = Math.max(S.shake, .1); }
@@ -709,10 +725,9 @@ let fig = [null, null], picked = false;
 function pixel(on) { keyL.value = on ? 1.25 : .8; if (!!Q.pix === !!on) return; Q.pix = on ? 1 : 0; $('view').classList.toggle('pix', !!on); resize(); }
 /** 메뉴 뒤에 서 있는 두 마법사 */
 function figs(a, b) { [a, b].forEach((k, i) => { if (fig[i]?.k === k) return; if (fig[i]) free(fig[i]); fig[i] = k ? mage(k) : null; if (!k) return; fig[i].f = { pos: V(3, 0, 13.4), vel: V(), yaw: Math.PI, pitch: 0, hp: 1, root: 0, air: false }; fig[i].next = S.t + .5 + i * 1.6; scene.add(fig[i]); }); }
-const PAIR = [['fire', 'water'], ['wind', 'earth']];
 function screen(n) {
   S.scr = n; for (const k of ['title', 'online', 'pick']) $(k).hidden = k !== n; $('menu').scrollTop = 0;
-  if (n === 'title') { S.pair = PAIR[Math.floor(rnd(2))]; figs(...S.pair); }
+  if (n === 'title') { const a = KEYS[Math.floor(rnd(KEYS.length))], o = KEYS.filter(k => k !== a); S.pair = [a, o[Math.floor(rnd(o.length))]]; figs(...S.pair); }
   if (n === 'pick') { picked = S.busy = false; S.foe2 = null; $('dif').hidden = !!net; $('ok').disabled = false; $('ok').textContent = 'Fight'; pickers(); }
   if (n !== 'pick') drawRooms(); if (!touch) (n === 'title' ? $('main').hidden ? $('start') : $('go') : n === 'pick' ? $('slots').querySelector('.a') : null)?.focus();
 }
@@ -728,8 +743,8 @@ async function confirmPick() {
   practice();
 }
 async function practice() {
-  if (S.busy) return; S.busy = true; const o = KEYS.filter(k => k !== S.el), b = S.foeEl || o[Math.floor(rnd(3))], el = S.el, t0 = S.scr === 'pick';
-  if (t0 && !S.auto) for (let i = 0, k = Math.floor(rnd(3)); i < 9 || o[k % 3] !== b; i++, k++) { S.foe2 = o[k % 3]; pickers(); sfx('tick', null, { v: .6 }); await wait(55 + i * 14); }
+  if (S.busy) return; S.busy = true; const o = KEYS.filter(k => k !== S.el), b = S.foeEl || o[Math.floor(rnd(o.length))], el = S.el, t0 = S.scr === 'pick';
+  if (t0 && !S.auto) for (let i = 0, n = o.length, k = (o.indexOf(b) - 10 + n * 9) % n; i < 11; i++, k++) { S.foe2 = o[k % n]; pickers(); sfx('tick', null, { v: .6 }); await wait(50 + i * 13); }
   S.foe2 = b; pickers(); if (t0 && !S.auto) await wait(450); const names = [$('nick').value.trim() ? nick() : 'You', 'AI'];
   showVs(el, b, names); await frames(); try { await Promise.all([people(el), people(b)]); } catch { $('vs').hidden = true; $('menu').hidden = false; screen('pick'); $('ok').textContent = 'Try Again'; return; }
   S.busy = false; S.mn++; startMatch('ai', el, b, 0, names); beginRound(1);
@@ -895,7 +910,7 @@ function hud(dt) {
   { const t = Math.ceil(S.left); $('clock').textContent = t; }
   for (let i = 0; i < SK; i++) { const e = $('s' + i), full = i === ULT ? 1 - me.ult / 100 : !i ? (me.hits ? 0 : Math.min(1, me.cd[0] / me.el.sk[0][2])) : me.cd[i] / me.el.sk[i][2]; e.style.setProperty('--p', full.toFixed(3)); e.classList.toggle('ready', full <= 0); e.classList.toggle('cool', full > 0); e.querySelector('b').textContent = i === ULT ? (full > 0 ? Math.floor(me.ult) + '%' : '') : me.cd[i] > 0 && (i || !me.hits) ? Math.ceil(me.cd[i]) : ''; }
   { const d = $('s0').querySelectorAll('.hit i'), n = me.hits || (me.cd[0] > me.el.sk[0][2] ? 3 : 0); d.forEach((e, i) => e.classList.toggle('on', i >= n && (n || me.cd[0] <= 0))); }
-  ui.hurt = Math.max(0, ui.hurt - dt * 1.6); ui.mark = Math.max(0, ui.mark - dt * 5); ui.dir = Math.max(0, ui.dir - dt); $('hurt').style.opacity = Math.max(ui.hurt * .6, me.hp > 0 && me.hp < me.el.hp * .25 ? .35 + .12 * Math.sin(S.t * 6) : 0); $('mark').style.opacity = ui.mark; $('wet').style.opacity = me.root > 0 ? 1 : 0;
+  ui.hurt = Math.max(0, ui.hurt - dt * 1.6); ui.mark = Math.max(0, ui.mark - dt * 5); ui.dir = Math.max(0, ui.dir - dt); $('hurt').style.opacity = Math.max(ui.hurt * .6, me.hp > 0 && me.hp < me.el.hp * .25 ? .35 + .12 * Math.sin(S.t * 6) : 0); $('mark').style.opacity = ui.mark; $('wet').style.opacity = me.root > 0 && foe.k === 'water' ? 1 : 0;
   $('dir').style.opacity = ui.dir; if (ui.dir > 0) $('dir').style.transform = `rotate(${-wrap(Math.atan2(-(ui.from.x - me.pos.x), -(ui.from.z - me.pos.z)) - me.yaw)}rad)`;
   for (const n of [...ui.nums]) { n.t -= dt * 1.2; n.p.y += dt * .7; const v = n.p.clone().project(cam); n.el.style.opacity = v.z < 1 ? Math.min(1, n.t * 2) : 0; n.el.style.transform = `translate(${(v.x * .5 + .5) * innerWidth}px,${(-v.y * .5 + .5) * innerHeight}px) translate(-50%,-50%)`; if (n.t <= 0) { n.el.remove(); ui.nums.splice(ui.nums.indexOf(n), 1); } }
 }
@@ -930,25 +945,26 @@ addEventListener('keydown', e => {
   if (S.ph === 'menu' && S.scr === 'title' && $('main').hidden) { if (!/^(F\d+|Tab|Meta|Control|Alt|Shift)/.test(e.key)) { e.preventDefault(); openMenu(); } return; }
   const d = { ArrowUp: -1, ArrowLeft: -1, KeyW: -1, KeyA: -1, ArrowDown: 1, ArrowRight: 1, KeyS: 1, KeyD: 1 }[e.code];
   if (e.code === 'Escape' && S.ph === 'menu' && S.scr !== 'title') return back(); if (!d) return; e.preventDefault();
-  if (S.ph === 'menu' && S.scr === 'pick') { choose(KEYS[(KEYS.indexOf(S.el) + d + 4) % 4]); $('slots').querySelector('.a').focus(); return; }
+  if (S.ph === 'menu' && S.scr === 'pick') { choose(KEYS[(KEYS.indexOf(S.el) + d + KEYS.length) % KEYS.length]); $('slots').querySelector('.a').focus(); return; }
   const l = [...(S.ph === 'end' ? $('end') : $(S.scr)).querySelectorAll('button')].filter(b => b.offsetParent && !b.disabled); if (l.length) { l[(l.indexOf(document.activeElement) + d + l.length) % l.length].focus(); sfx('tick', null, { v: .5 }); }
 });
 addEventListener('pointerdown', () => audio()); addEventListener('click', e => { if (e.target.closest('button')) sfx('ui'); }); addEventListener('visibilitychange', () => hush(document.hidden)); song('menu');
 
 /* ═════ 그리기 ═════ */
 /** 맨손에 모이는 원소 */
-function aura(m, k, n = 1) { for (const g of m.hand) for (let i = 0; i < n; i++) { if (k === 'fire') fire(g, 1, .16, .15); else if (Math.random() < .5) { const w = k === 'water', e = k === 'earth'; part(g.x + rnd(-.06, .06), g.y + rnd(-.06, .06), g.z + rnd(-.06, .06), rnd(-.4, .4), rnd(-.1, .6), rnd(-.4, .4), e ? '#b98f5a' : EC[k], rnd(.03, .09), rnd(.25, .5), { k: w ? 1.4 : e ? 1 : 2, a: .8, g: w || e ? 3 : 0, drop: w }); } } }
+function aura(m, k, n = 1) { if (X[k]?.aura) { for (const g of m.hand) X[k].aura(g, n); return; } for (const g of m.hand) for (let i = 0; i < n; i++) { if (k === 'fire') fire(g, 1, .16, .15); else if (Math.random() < .5) { const w = k === 'water', e = k === 'earth'; part(g.x + rnd(-.06, .06), g.y + rnd(-.06, .06), g.z + rnd(-.06, .06), rnd(-.4, .4), rnd(-.1, .6), rnd(-.4, .4), e ? '#b98f5a' : EC[k], rnd(.03, .09), rnd(.25, .5), { k: w ? 1.4 : e ? 1 : 2, a: .8, g: w || e ? 3 : 0, drop: w }); } } }
 function draws(f, dt) {
   if (f.hp <= 0 && S.ph !== 'count') { f.fall = Math.min(1, f.fall + dt * 1.8); if (f.fall < 1) burst(V(f.pos.x, f.pos.y + 1, f.pos.z), EC[f.k], 2, 3, .2, .8, { k: 3, g: -2 }); } else f.fall = 0;
   const C = S.cine; if (C && C.f !== f) dt = 0; pose(f.model, C && C.f === f ? { ...f, vel: V(), root: 0 } : f, dt, (x, z, y) => floorAt(x, z, y, 0), k => { sfx('step', f.pos, { v: .5 + k * .8, gap: .09 }); if (k > .4) smoke(f.pos, 3, .7, '#a08a70', .4); });
-  if (dt && f.model.d && f.hp > 0 && (f.model.A.combat > 0 && Math.random() < .45 || f.model.A.rel > 0)) aura(f.model, f.k, f.model.A.rel > 0 ? 3 : 1); f.model.A.rel -= dt;
+  if (f.hide > 0) f.hide -= dt; f.model.visible = !(f.hide > 0); if (f.root > 0 && f.hp > 0 && other(f).k !== 'water') { f.model.cage.visible = false; X[other(f).k]?.bind?.(f, dt); }
+  if (dt && !(f.hide > 0) && f.model.d && f.hp > 0 && (f.model.A.combat > 0 && Math.random() < .45 || f.model.A.rel > 0)) aura(f.model, f.k, f.model.A.rel > 0 ? 3 : 1); f.model.A.rel -= dt;
   if (f.burn > 0 && f.hp > 0 && Math.random() < .5) fire(V(f.pos.x, f.pos.y + 1, f.pos.z), 1, .8, .4);
 }
 function camera(dt) {
   if (S.ph === 'menu') return menuCam(dt);
   if (!me) return; if (cineCam()) return; const st = stage(); document.body.classList.toggle('intro', st); if (st) return; const k = calm ? 0 : S.shake; camY = Math.abs(me.pos.y - camY) > 1.5 ? me.pos.y : camY + (me.pos.y - camY) * (1 - Math.exp(-dt * 16)); S.shake = Math.max(0, S.shake - dt * 2.4 * (S.shake + .15)); const v = shoulder(me); camL = v.l < camL && S.ph !== 'count' ? v.l : camL + (v.l - camL) * Math.min(1, dt * 6);
   cam.position.copy(v.p).addScaledVector(v.d, v.l - camL); ui.kick = Math.max(0, ui.kick - dt * 5); cam.position.addScaledVector(v.d, calm ? 0 : -.16 * ui.kick * ui.kick); cam.position.y += camY - me.pos.y; cam.rotation.set(me.pitch + (calm ? 0 : ui.kick * ui.kick * .008) + rnd(-1, 1) * k * .03, me.yaw + rnd(-1, 1) * k * .03, rnd(-1, 1) * k * .025, 'YXZ');
-  me.model.visible = camL > .75; // 벽에 바짝 붙으면 몸이 시야를 가리지 않게
+  me.model.visible = camL > .75 && !(me.hide > 0); // 벽에 바짝 붙으면 몸이 시야를 가리지 않게
 }
 function step(dt) {
   if (S.ph === 'end' || S.ph === 'menu' || !me) { stepFx(dt); return; }
@@ -978,6 +994,11 @@ function draw(dt) {
   if (dt) for (const b of braziers) if (Math.random() < .45) part(b.x + rnd(-.4, .4), b.y + .15, b.z + rnd(-.4, .4), 0, rnd(1, 2.2), 0, Math.random() < .5 ? '#e8965a' : '#f0c08a', rnd(.35, .65), rnd(.35, .7), { k: 2, a: .4, grow: -.5 });
   window.SPY?.(cam); hud(dt); render(dt);
 }
+/* 나중에 더한 원소를 등록한다. 각 파일은 여기 있는 도우미(G)만 써서 마법을 만든다 */
+const TOOLS = { T, V, S, rnd, clamp, TAU, UP, RAD, scene, cam, cols, covers, Q, EC, EL, SPEC, SHOT, MOOD, pbr, energy, plasma, cracks, mesh, part, burst, puff, addFx, light, glowM, free, keep, gem, ball, big4, rocks, ringG, ringT, tube, cone, tailG, crownG, rockM, keepSpike, stainG, fire, smoke, embers, ringFx, halo, stain, warn, danger, ground, shoot, addShot, endShot, fan, stream, blast, chip, chipAt, wallsIn, covering, bolt, fireball, white, shakeAt, setMood, march, sees, floorAt, near, solid, inBody, walled, eye, dirOf, flat, other, hurt, knock, zip, reach, N_, sfx, duck, calm, ui, castPose, COMBOS, READY, wrap, rope, wyrm, mage, pose, reset, people, shots, isMe: f => f === me && !S.auto };
+/** 한 자리 둘레의 벽과 지형지물을 한 번씩 깎는다 */
+function covering(f, on, d, done, y = 1) { wallsIn(f, on, d, done); covers.forEach((c, i) => { if (c.stage < 2 && !done?.has(i) && on(c.c)) { done?.add(i); const o = V(f.pos.x - c.c.x, 0, f.pos.z - c.c.z).normalize(); chipAt(f, i, V(c.c.x + o.x * .8, y, c.c.z + o.z * .8), d); } }); }
+for (const k in MORE) { const x = X[k] = MORE[k].make(TOOLS); CAST[k] = [strike, ...x.cast]; PROP[k] = x.prop; MOOD[k] = MORE[k].mood; Object.assign(SHOT, x.shot); }
 addEventListener('resize', resize); if (touch) Q.level = 1; if ([0, 1, 2].includes(store.get('qual'))) { Q.level = store.get('qual'); Q.fixed = 1; } pixel(1); resize(); show('menu'); screen('title'); pickers();
 window.duel = { sound, shoulder, SPEC, play, S, KEYS, step, tick, draw, get me() { return me; }, get foe() { return foe; }, get net() { return net; }, get room() { return room; }, practice, covers, wearCover, walls, wearWall, Q, held, startCine, stepCine, doCast, startMatch, beginRound };
 requestAnimationFrame(frame);

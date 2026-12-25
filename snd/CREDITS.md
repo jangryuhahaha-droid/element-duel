@@ -35,3 +35,4 @@
 - https://opengameart.org/content/wind-whoosh-loop
 - https://opengameart.org/content/wind1
 
+굽는 방법: tests/snd/bake.py

@@ -1,6 +1,6 @@
 # Element Duel
 
-A one-on-one elemental wizard duel in third person. Pick fire, water, wind or earth, then fight the AI or a friend online. It runs in the browser with no install and no build step.
+A one-on-one elemental wizard duel in third person. Pick your element, then fight the AI or a friend online. It runs in the browser with no install and no build step.
 
 ## Play online with a friend
 
@@ -22,6 +22,7 @@ Serve the folder with any static web server, for example `python3 -m http.server
 
 - `index.html` screens and styles, `game.js` rules, AI, online play and menus
 - `gfx.js` `water.js` `body.js` `people.js` `icons.js` `sound.js` graphics, animation and sound
+- `volt.js` and the other element files: one mage per file
 - `web.js` room codes and the direct connection
 
 Credits and licenses for everything used are in [CREDITS.md](CREDITS.md).

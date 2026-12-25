@@ -37,7 +37,7 @@ const cache = {};
 /** 한 사람 분량을 불러온다. 여러 번 불러도 한 번만 받는다 */
 export function load(k, rim) {
   return cache[k] ||= Promise.all([fetch(`people/${k}.json`).then(r => { if (!r.ok) throw new Error('model not found'); return r.json(); }), tex(`people/${k}_skin.webp`, 1), tex(`people/${k}_skin_n.webp`), tex(`people/${k}_cloth.webp`, 1), tex(`people/${k}_cloth_n.webp`)]).then(([d, sA, sN, cA, cN]) => {
-    const hair = new T.MeshStandardMaterial({ map: hairT, color: new T.Color(d.col.hair).multiplyScalar(1.15), vertexColors: true, side: T.DoubleSide, alphaTest: .3, alphaToCoverage: true, roughness: .62, envMapIntensity: .7 });
+    const hair = new T.MeshStandardMaterial({ map: hairT, color: new T.Color(d.col.hair).multiplyScalar(new T.Color(d.col.hair).g > .5 ? 2.3 : 1.15), vertexColors: true, side: T.DoubleSide, alphaTest: .3, alphaToCoverage: true, roughness: .62, envMapIntensity: .7 });
     const eye = new T.MeshStandardMaterial({ map: eyeT(d.col.iris), roughness: .12, envMapIntensity: 1.1 });
     const P = [[d.skin, mat(sA, sN, { skin: 1, rim, rk: .1 })], [d.cloth, mat(cA, cN, { rim, rk: .16, nk: 1.15, env: 1.45 })], [d.eye, eye], [d.hair, hair]].map(([g, m]) => { const q = geom(g); q.keep = m.keep = true; return [q, m]; });
     for (const q of ['skin', 'cloth', 'eye', 'hair']) delete d[q]; d.parts = P; return d;
