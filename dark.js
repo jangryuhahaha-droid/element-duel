@@ -1,8 +1,8 @@
 // 어둠: 그림자에 숨고 분신으로 속이다가 붙잡는다. 수치는 맨 위, 마법은 make 안에 있다
-import { curl, join, loft } from './shape.js';
+import { curl, join, loft, dome } from './shape.js';
 const C = '#7b4dff', GLOW = '#a07bff', INK = '#120c1e';
 export default {
-  el: { n: 'Shadow', c: '#b08cff', hp: 370, spd: 6.9, beats: '', about: 'Hides, tricks and strikes from the dark. Hit hardest right after hiding.', sk: [
+  el: { n: 'Shadow', c: '#b08cff', hp: 370, spd: 6.9, beats: 'blood', about: 'Hides, tricks and strikes from the dark. Hit hardest right after hiding. Strong against Blood.', sk: [
     ['Dusk Combo', 'Two shadow claws, then a heavy black star', 2.3],
     ['Shadow Grasp', 'Hands crawl along the ground and hold the enemy. Jump to dodge', 6],
     ['Double', 'Send out a copy of yourself. It bursts when hit', 8],
@@ -67,8 +67,8 @@ export default {
     /* ── 끝없는 밤: 경기장이 어두워지고 거대한 손들이 솟는다 ── */
     const prop = (f, d) => {
       const m = new T.Group(), r = V(-d.z, 0, d.x), H = [[-7, -9, 2.3], [7.5, -8, 2.5], [-13, -3, 2], [13, -3, 2.1], [0, -14, 3.1], [-20, -9, 2.5], [20, -10, 2.4]].map(([x, z, s], i) => { const h = hand(i % 2 ? 1 : -1); h.position.set(f.pos.x + r.x * x + d.x * z, 0, f.pos.z + r.z * x + d.z * z); h.rotation.y = Math.atan2(d.x, d.z) + (x > 0 ? -.35 : .35) * Math.min(1, Math.abs(x) / 9); h.scale.setScalar(s); h.userData = { d: i * .1, s }; m.add(h); return h; }), eyes = new T.Group(); m.add(eyes);
-      const sky = new T.Mesh(new T.SphereGeometry(58, 32, 20), new T.ShaderMaterial({ side: T.BackSide, transparent: true, depthWrite: false, uniforms: { op: { value: 0 }, t: { value: 0 } }, vertexShader: 'varying vec3 p;void main(){p=position/58.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: 'uniform float op,t;varying vec3 p;void main(){float a=atan(p.z,p.x),w=sin(a*5.+p.y*9.+t)*.5+sin(a*11.-p.y*14.-t*1.6)*.25;vec3 c=mix(vec3(.004,.002,.012),vec3(.05,.022,.13),smoothstep(.2,1.,w+.35*(1.-p.y)));gl_FragColor=vec4(c,op*(.93-.1*w));}' })); sky.renderOrder = -1; m.add(sky); scene.add(m);
-      const P = { m, H, sky, e: 0, k: 0, put(dt) { P.e += dt; sky.material.uniforms.t.value += dt; sky.material.uniforms.op.value = Math.min(.96, P.e * 2.2) * (1 - P.k); H.forEach((h, i) => { const u = clamp((P.e - h.userData.d) / .9, 0, 1), k = 1 - (1 - u) ** 3; h.position.y = -7.5 * h.userData.s * (1 - k) - 9 * h.userData.s * P.k; h.rotation.x = .16 * Math.sin(S.t * 1.3 + i) + .1; h.rotation.z = .09 * Math.sin(S.t * 1.1 + i * 2); h.grip(.18, .22); if (Math.random() < .6) murk(V(h.position.x, .3, h.position.z), 1, 3, 2.2); }); },
+      const sky = dome([.004, .002, .012], [.05, .022, .13]); m.add(sky); scene.add(m);
+      const P = { m, H, sky, e: 0, k: 0, put(dt) { P.e += dt; sky.material.uniforms.op.value = Math.min(.96, P.e * 2.2) * (1 - P.k); H.forEach((h, i) => { const u = clamp((P.e - h.userData.d) / .9, 0, 1), k = 1 - (1 - u) ** 3; h.position.y = -7.5 * h.userData.s * (1 - k) - 9 * h.userData.s * P.k; h.rotation.x = .16 * Math.sin(S.t * 1.3 + i) + .1; h.rotation.z = .09 * Math.sin(S.t * 1.1 + i * 2); h.grip(.18, .22); if (Math.random() < .6) murk(V(h.position.x, .3, h.position.z), 1, 3, 2.2); }); },
         pre(e, dt) { P.put(dt); S.shake = Math.max(S.shake, .14); for (let i = 0; i < 4; i++) { const an = rnd(TAU), q = rnd(1, 9); part(f.pos.x + Math.cos(an) * q, .1, f.pos.z + Math.sin(an) * q, 0, rnd(1, 4), 0, GLOW, rnd(.04, .09), 1.2, { k: 5, a: .9, g: -1 }); } light(V(f.pos.x, f.pos.y + 2, f.pos.z), C, 26); },
         cam(q, R, ok) { let p; for (const x of [2, -2, 4, -4, 0]) { p = V(f.pos.x + d.x * (7 + q * 2.4) + r.x * x, .7, f.pos.z + d.z * (7 + q * 2.4) + r.z * x); if (ok(p, V(f.pos.x, 1.3, f.pos.z))) break; } return [p, V(f.pos.x - d.x * 4, 5.2 + q * 2.4, f.pos.z - d.z * 4)]; } }; return P;
     };

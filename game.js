@@ -6,8 +6,9 @@ import { play, start, listen, volume, song, duck, hush, sound } from './sound.js
 import { glyph, mouse } from './icons.js';
 import volt from './volt.js';
 import dark from './dark.js';
+import blood from './blood.js';
 /** 나중에 더한 원소: 파일 하나에 수치, 마법, 궁극기, 효과, AI 가 다 들어 있다 */
-const MORE = { volt, dark };
+const MORE = { volt, dark, blood };
 import { CHARGE, RAISE, SEAL, mage, pose, reset, castPose, KICK, HIT, people, COMBOS, READY } from './body.js';
 const $ = id => document.getElementById(id), UP = V(0, 1, 0), DT = 1 / 60;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -121,14 +122,14 @@ function fighter(k, side, sim, name) {
   scene.add(f.model); return f;
 }
 function place(f) {
-  f.pos.set(0, 0, f.side ? -17 : 17); f.vel.set(0, 0, 0); f.yaw = f.side ? Math.PI : 0; f.pitch = 0; f.hp = f.el.hp; f.cd = Array(SK).fill(0); f.armor = f.root = f.slow = f.burn = f.dash = f.free = f.busy = f.hits = f.rest = f.want = f.heavy = 0; f.wind = null; f.air = false; f.fall = f.hide = f.veil = f.bind = 0;
+  f.pos.set(0, 0, f.side ? -17 : 17); f.vel.set(0, 0, 0); f.yaw = f.side ? Math.PI : 0; f.pitch = 0; f.hp = f.el.hp; f.cd = Array(SK).fill(0); f.armor = f.root = f.slow = f.burn = f.dash = f.free = f.busy = f.hits = f.rest = f.want = f.heavy = 0; f.wind = null; f.air = false; f.fall = f.hide = f.veil = f.haste = f.orbs = f.edge = f.bindFx = 0;
   f.model.visible = true; f.in = { x: 0, z: 0, jump: false, b: Array(SK).fill(0) }; f.buf = []; reset(f.model);
 }
 function stepFighter(f, dt) {
   for (let i = 0; i < SK; i++) f.cd[i] = Math.max(0, f.cd[i] - dt);
-  if (f.veil > 0) f.veil -= dt; if (!f.sim) return;
+  if (f.veil > 0) f.veil -= dt; if (f.haste > 0) f.haste -= dt; if (!f.sim) return;
   const I = f.in, on = S.ph === 'play' && f.hp > 0, w = on && f.root <= 0 && !(f.kt > 0); f.kt = Math.max(0, (f.kt || 0) - dt);
-  let l = Math.hypot(I.x, I.z); const k = l > 1 ? 1 / l : 1, x = I.x * k, z = I.z * k, sp = f.el.spd * (f.slow > 0 ? .55 : 1) * (f.veil > 0 ? 1.25 : 1) * (f.heavy > 0 ? .7 : 1) * (l ? 1 - .1 * Math.abs(x) / (Math.hypot(x, z) || 1) * (z > -.1) - .14 * Math.max(0, z) : 1), c = Math.cos(f.yaw), s = Math.sin(f.yaw);
+  let l = Math.hypot(I.x, I.z); const k = l > 1 ? 1 / l : 1, x = I.x * k, z = I.z * k, sp = f.el.spd * (f.slow > 0 ? .55 : 1) * (f.veil > 0 || f.haste > 0 ? 1.25 : 1) * (f.heavy > 0 ? .7 : 1) * (l ? 1 - .1 * Math.abs(x) / (Math.hypot(x, z) || 1) * (z > -.1) - .14 * Math.max(0, z) : 1), c = Math.cos(f.yaw), s = Math.sin(f.yaw);
   let tx = w ? (c * x + s * z) * sp : 0, tz = w ? (-s * x + c * z) * sp : 0;
   if (f.dash > 0) { f.dash -= dt; f.vel.x = f.dv.x; f.vel.z = f.dv.z; f.vel.y = Math.max(f.vel.y, 0); }
   else { const g = 1 - Math.exp(-dt * (f.free > 0 ? 1.2 : f.air ? 4 : 13)); f.vel.x += (tx - f.vel.x) * g; f.vel.z += (tz - f.vel.z) * g; }
@@ -154,6 +155,7 @@ function stepFighter(f, dt) {
     if (!i) { const c = COMBO[f.k], n = f.hits; f.want = 0; f.hits = (n + 1) % 3; f.rest = .5; f.cd[0] = n === 2 ? c.w[2] + f.el.sk[0][2] : c.g; f.wind = { t: c.w[n], n }; f.busy = c.w[n] + .03; f.heavy = c.w[n] + .16; swing(f, n); ev('s', n); break; }
     f.cd[i] = i === ULT ? 1 : f.el.sk[i][2]; if (i === ULT) f.ult = 0; f.busy = .18; if (f.hits) rest(f);
     if (i === ULT) { f.busy = .5; f.wind = { t: .02, i }; ev('s', 5); startCine(f); break; } if (f.k === 'fire' && i === 3) { f.busy = CHG + .1; f.wind = { t: CHG, i }; f.heavy = CHG; ev('s', 3); charge(f); break; }
+    if (MORE[f.k]?.wind?.[i]) { const t = MORE[f.k].wind[i]; f.busy = t + .1; f.heavy = t; f.wind = { t, i }; ev('s', 10 + i); X[f.k].start(f, i, t); break; } // 모았다가 쏘는 마법
     const a = act(); doCast(f, i, a); send(i, a); break;
   }
 }
@@ -172,6 +174,7 @@ function doCast(f, i, a) { if (i && ACT[f.k][i] >= 0) castPose(f.model, ACT[f.k]
 function hurt(t, amt, by, o = {}) {
   if (S.ph !== 'play' || t.hp <= 0 || !t.sim) return;
   amt *= DMG * (o.u ? ULTX : 1) * (t.armor > 0 ? (by.k === 'water' ? .75 : .5) : 1); if (by.k + t.k === 'windearth' || by.k + t.k === 'earthwind') amt *= 1; else if (EL[by.k].beats === t.k) amt *= ADV; else if (EL[t.k].beats === by.k) amt *= .92; if (S.mode === 'ai' && by === foe && !S.auto) amt *= DIFF[S.dif].dmg; // 바람은 기술만으로도 땅을 크게 앞서서 수치로는 되레 눌러 둔다. 상성이 불리하면 덜 아프게
+  if (X[by.k]?.power) amt *= X[by.k].power(by);
   if (by.edge > S.t) amt *= 1.3; // 숨어 있다가 때리면 더 아프다
   t.hp = Math.max(0, t.hp - amt);
   if (o.k) { if (t.k === 'earth') o.k.multiplyScalar(.6); t.vel.add(o.k); if (o.k.y > 1) t.air = true; t.free = .35; }
@@ -845,7 +848,7 @@ function recv(pr) {
 function heard(e) {
   const v = i => V(num(e[i], -99, 99), num(e[i + 1], -99, 99), num(e[i + 2], -99, 99));
   if (e[0] === 'c' && S.ph === 'play') { const i = clamp(Math.floor(num(e[1])), 0, SK - 1); doCast(foe, i, { id: num(e[2], 0, 1e9), o: v(3), d: v(6), p: v(9), m: v(12), n: i ? undefined : clamp(Math.floor(num(e[15])), 0, 2) }); }
-  if (e[0] === 's' && S.ph === 'play') { const n = Math.floor(num(e[1], 0, 9)); if (n === 5) startCine(foe); else if (n === 6) kick(foe); else if (n === 3) charge(foe); else swing(foe, clamp(n, 0, 2)); }
+  if (e[0] === 's' && S.ph === 'play') { const n = Math.floor(num(e[1], 0, 10 + SK)); if (n >= 10) { const t = MORE[foe.k]?.wind?.[n - 10]; if (t) X[foe.k].start(foe, n - 10, t); } else if (n === 5) startCine(foe); else if (n === 6) kick(foe); else if (n === 3) charge(foe); else swing(foe, clamp(n, 0, 2)); }
   if (e[0] === 'w' && S.ph === 'play') wearCover(Math.floor(num(e[1], 0, 99)), v(3), num(e[2], 0, 120));
   if (e[0] === 'x' && S.ph === 'play') { const w = walls.find(q => q.id === e[1]); if (w) wearWall(w, v(3), num(e[2], 0, 120)); }
   if (e[0] === 'k' && S.ph === 'play' && foe.k === 'earth') launch(foe, num(e[1], 0, 1e9), num(e[2], -30, 30), num(e[3], 0, 6), num(e[4], -30, 30), num(e[5], -9, 9), num(e[6], -1, 1), num(e[7], -1, 1) || .001);
@@ -998,7 +1001,7 @@ function draw(dt) {
   window.SPY?.(cam); hud(dt); render(dt);
 }
 /* 나중에 더한 원소를 등록한다. 각 파일은 여기 있는 도우미(G)만 써서 마법을 만든다 */
-const TOOLS = { T, V, S, rnd, clamp, TAU, UP, RAD, scene, cam, cols, covers, Q, EC, EL, SPEC, SHOT, MOOD, pbr, energy, plasma, cracks, mesh, part, burst, puff, addFx, light, glowM, free, keep, gem, ball, big4, rocks, ringG, ringT, tube, cone, tailG, crownG, rockM, keepSpike, stainG, fire, smoke, embers, ringFx, halo, stain, warn, danger, ground, shoot, addShot, endShot, fan, stream, blast, chip, chipAt, wallsIn, covering, bolt, fireball, white, shakeAt, setMood, march, sees, floorAt, near, solid, inBody, walled, eye, dirOf, flat, other, hurt, knock, zip, reach, N_, sfx, duck, calm, ui, castPose, COMBOS, READY, wrap, rope, wyrm, mage, pose, reset, people, shots, isMe: f => f === me && !S.auto };
+const TOOLS = { T, V, S, rnd, clamp, TAU, UP, RAD, scene, cam, cols, covers, Q, EC, EL, SPEC, SHOT, MOOD, pbr, energy, plasma, cracks, mesh, part, burst, puff, addFx, light, glowM, free, keep, gem, ball, big4, rocks, ringG, ringT, tube, cone, tailG, crownG, rockM, keepSpike, stainG, fire, smoke, embers, ringFx, halo, stain, warn, danger, ground, shoot, addShot, endShot, fan, stream, blast, chip, chipAt, wallsIn, covering, bolt, fireball, white, shakeAt, setMood, march, sees, floorAt, near, solid, inBody, walled, eye, dirOf, flat, other, hurt, knock, zip, reach, N_, sfx, duck, calm, ui, castPose, COMBOS, READY, SEAL, RAISE, CHARGE, wrap, rope, wyrm, mage, pose, reset, people, shots, isMe: f => f === me && !S.auto };
 /** 한 자리 둘레의 벽과 지형지물을 한 번씩 깎는다 */
 function covering(f, on, d, done, y = 1) { wallsIn(f, on, d, done); covers.forEach((c, i) => { if (c.stage < 2 && !done?.has(i) && on(c.c)) { done?.add(i); const o = V(f.pos.x - c.c.x, 0, f.pos.z - c.c.z).normalize(); chipAt(f, i, V(c.c.x + o.x * .8, y, c.c.z + o.z * .8), d); } }); }
 for (const k in MORE) { const x = X[k] = MORE[k].make(TOOLS); CAST[k] = [strike, ...x.cast]; PROP[k] = x.prop; MOOD[k] = MORE[k].mood; Object.assign(SHOT, x.shot); }

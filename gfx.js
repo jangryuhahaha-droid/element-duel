@@ -19,7 +19,7 @@ export const SUN = V(-.86, .42, -.3).normalize();
 const SUNC = new T.Color('#f0dfbd'); // 구름에 걸러진 옅은 햇빛
 
 /* ───── 1. 절차적 노이즈 ───── */
-const NOISE = `
+export const NOISE = `
 float h21(vec2 p){vec3 q=fract(p.xyx*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 vec2 h22(vec2 p){vec3 q=fract(p.xyx*vec3(.1031,.1030,.0973));q+=dot(q,q.yzx+33.33);return fract((q.xx+q.yz)*q.zy);}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
