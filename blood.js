@@ -3,7 +3,7 @@ import { curl, join, dome } from './shape.js';
 import { NOISE, time } from './gfx.js';
 const C = '#d0142c', HOT = '#ff3348', DEEP = '#6e0514', COST = [0, 14, 9, 7, 6, 0, 14]; // 마법마다 깎이는 체력
 export default {
-  el: { n: 'Blood', c: '#ff5b69', hp: 425, spd: 6.7, beats: '', about: 'Spends its own health for huge hits. The lower it gets, the harder it strikes.', sk: [
+  el: { n: 'Blood', c: '#ff5b69', hp: 425, spd: 6.7, beats: 'ice', about: 'Spends its own health for huge hits. The lower it gets, the harder it strikes. Strong against Ice.', sk: [
     ['Crimson Combo', 'Two blades of blood, then a crossed cut', 2.4],
     ['Red Needle', 'Press blood between your palms, then fire it in a thin line', 5.5],
     ['Bloodburst', 'Six drops circle you. Press again to burst them forward', 7],

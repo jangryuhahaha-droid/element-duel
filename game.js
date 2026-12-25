@@ -8,8 +8,9 @@ import volt from './volt.js';
 import dark from './dark.js';
 import blood from './blood.js';
 import wood from './wood.js';
+import ice from './ice.js';
 /** 나중에 더한 원소: 파일 하나에 수치, 마법, 궁극기, 효과, AI 가 다 들어 있다 */
-const MORE = { volt, dark, blood, wood };
+const MORE = { volt, dark, blood, wood, ice };
 import { CHARGE, RAISE, SEAL, mage, pose, reset, castPose, KICK, HIT, people, COMBOS, READY } from './body.js';
 const $ = id => document.getElementById(id), UP = V(0, 1, 0), DT = 1 / 60;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
@@ -176,6 +177,7 @@ function hurt(t, amt, by, o = {}) {
   if (S.ph !== 'play' || t.hp <= 0 || !t.sim) return;
   amt *= DMG * (o.u ? ULTX : 1) * (t.armor > 0 ? (by.k === 'water' ? .75 : .5) : 1); if (by.k + t.k === 'windearth' || by.k + t.k === 'earthwind') amt *= 1; else if (EL[by.k].beats === t.k) amt *= ADV; else if (EL[t.k].beats === by.k) amt *= .92; if (S.mode === 'ai' && by === foe && !S.auto) amt *= DIFF[S.dif].dmg; // 바람은 기술만으로도 땅을 크게 앞서서 수치로는 되레 눌러 둔다. 상성이 불리하면 덜 아프게
   if (X[by.k]?.power) amt *= X[by.k].power(by);
+  if (X[by.k]?.crush) amt *= X[by.k].crush(t, o);
   if (by.edge > S.t) amt *= 1.3; // 숨어 있다가 때리면 더 아프다
   t.hp = Math.max(0, t.hp - amt);
   if (o.k) { if (t.k === 'earth') o.k.multiplyScalar(.6); t.vel.add(o.k); if (o.k.y > 1) t.air = true; t.free = .35; }
@@ -292,7 +294,7 @@ function stream(f, o) {
   let tick = .12; const d = V(); if (f.sim) f.busy = o.t;
   addFx(o.t, { m: o.m, up(dt, q, e) {
     if (f.hp <= 0 || f.root > 0) { e.e = e.t; return; } d.copy(dirOf(f.yaw, f.pitch)); const h = f.model.d ? f.model.hand[0].clone().lerp(f.model.hand[1], .5) : eye(f), p = march(eye(f), d, o.r, other(f)), l = Math.max(1, p.distanceTo(eye(f))), dir = V().copy(eye(f)).addScaledVector(d, Math.max(4, l)).sub(h).normalize(); if (q < .06) return; if (o.start) { o.start(h); o.start = null; } o.draw(h, dir, l, q);
-    if ((tick -= dt) < 0) { tick = o.every; chip(f, p, o.d, .55); const t = other(f), to = V(t.pos.x, t.pos.y + 1, t.pos.z).sub(eye(f)), L = to.length(); if (L < o.r + .5 && L < l + 1.2 && to.divideScalar(L).dot(d) > (L < 2 ? .6 : o.cos)) hurt(t, o.d, f, { ...o.o, tick: 1, k: V(d.x, 0, d.z).normalize().multiplyScalar(o.push || 0) }); }
+    if ((tick -= dt) < 0) { tick = o.every; chip(f, p, o.d, .55); const t = other(f), to = V(t.pos.x, t.pos.y + 1, t.pos.z).sub(eye(f)), L = to.length(); if (L < o.r + .5 && L < l + 1.2 && to.divideScalar(L).dot(d) > (L < 2 ? .6 : o.cos)) hurt(t, o.d, f, { ...o.o, tick: 1, k: V(d.x, 0, d.z).normalize().multiplyScalar(o.push || 0) }), o.hit?.(t); }
   } });
 }
 /** 조준을 조금씩 벌려 여러 발을 쏜다 */
