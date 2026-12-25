@@ -707,7 +707,7 @@ function toMenu(msg) { const on = !!net; leaveNet(); S.msg = msg || ''; clearTim
 const face = k => `ui/${k}_face.png`, bust = k => `ui/${k}_bust.png`, wait = t => new Promise(r => setTimeout(r, t)), frames = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
 for (const k of KEYS) new Image().src = bust(k);
 let fig = [null, null], picked = false;
-function pixel(on) { keyL.value = on ? 1.7 : 1.15; if (!!Q.pix === !!on) return; Q.pix = on ? 1 : 0; $('view').classList.toggle('pix', !!on); resize(); }
+function pixel(on) { keyL.value = on ? 1.25 : .8; if (!!Q.pix === !!on) return; Q.pix = on ? 1 : 0; $('view').classList.toggle('pix', !!on); resize(); }
 /** 메뉴 뒤에 서 있는 두 마법사 */
 function figs(a, b) { [a, b].forEach((k, i) => { if (fig[i]?.k === k) return; if (fig[i]) free(fig[i]); fig[i] = k ? mage(k) : null; if (!k) return; fig[i].f = { pos: V(3, 0, 13.4), vel: V(), yaw: Math.PI, pitch: 0, hp: 1, root: 0, air: false }; fig[i].next = S.t + .5 + i * 1.6; scene.add(fig[i]); }); }
 const PAIR = [['fire', 'water'], ['wind', 'earth']];
@@ -740,7 +740,7 @@ function showVs(a, b, n) { const e = $('vs'); if (S.mode === 'x' || !e.hidden) r
 function flourish(m, big) { if (!m.d) return; castPose(m, big ? READY[m.k] + 1 : COMBOS[m.k] + Math.floor(rnd(3)), Math.random() < .5 ? 0 : 1); m.A.rel = .5; }
 function menuCam(dt) {
   lensTo(lens.fov); const p = cam.aspect < 1, pick = S.scr === 'pick', d = p ? 4.4 : pick ? 3.3 : 3.7, h = 2 * d * Math.tan(cam.fov * Math.PI / 360), w = h * cam.aspect, x = 3, z = 13.4, up = p ? pick ? -h * .2 : -h * .02 : 0;
-const a = p ? 1.05 : .7, c = Math.cos(a), n = Math.sin(a), sway = Math.sin(S.t * .3) * .12; // 달이 뒤에 걸리는 쪽을 본다
+  const a = p ? 1.05 : .7, c = Math.cos(a), n = Math.sin(a), sway = Math.sin(S.t * .3) * .12; // 구름 사이 옅은 빛이 뒤에 걸리는 쪽을 본다
   cam.position.set(x + n * d + c * sway, 1.05 + up * .8, z + c * d - n * sway); cam.lookAt(x, 1.05 + up, z);
   fig.forEach((m, i) => { if (!m) return; const s = i ? 1 : -1, o = s * w * (p ? .25 : .345); m.f.pos.set(x + c * o, 0, z - n * o); m.f.yaw = a + Math.PI - s * (pick ? .45 : .85) + Math.sin(S.t * .5 + i) * .06; if (S.t > m.next) { m.next = S.t + rnd(2.6, 4); flourish(m); } if (!m.d) return; m.A.combat = 2; pose(m, m.f, dt, () => 0); aura(m, m.k, m.A.rel > 0 ? 3 : 1); m.A.rel -= dt; });
 }
@@ -974,9 +974,9 @@ function tick(dt) {
 }
 function draw(dt) {
   if (S.paused && S.mode !== 'net') dt = 0; if (me) { draws(me, dt); draws(foe, dt); } camera(dt); spin.forEach((s, i) => { s.rotation.y = S.t * .5 + i; s.position.y = 6.3 + Math.sin(S.t + i) * .1; }); for (const l of flash) l.intensity *= Math.exp(-dt * 9);
-  torch.forEach((l, i) => { l.intensity = 62 * (.82 + .12 * Math.sin(S.t * 9 + i * 2) + .1 * Math.sin(S.t * 23.7 + i * 5)); });
-  if (dt && Math.random() < .35) { const a = rnd(TAU), r = rnd(3, 22); part(Math.sin(a) * r, rnd(.2, 5), Math.cos(a) * r, rnd(.2, .7), rnd(.15, .6), rnd(-.3, .3), Math.random() < .6 ? '#ff6a22' : '#8a8f99', rnd(.025, .06), rnd(3, 6), { k: 2.2, a: .7, d: .1 }); } // 떠다니는 불티와 재
-  if (dt) for (const b of braziers) if (Math.random() < .85) part(b.x + rnd(-.4, .4), b.y + .15, b.z + rnd(-.4, .4), 0, rnd(1, 2.2), 0, Math.random() < .5 ? '#ff5a12' : '#ff9a2e', rnd(.5, .9), rnd(.4, .8), { k: 4, a: .6, grow: -.5 });
+  torch.forEach((l, i) => { l.intensity = 14 * (.82 + .12 * Math.sin(S.t * 9 + i * 2) + .1 * Math.sin(S.t * 23.7 + i * 5)); });
+  if (dt && Math.random() < .35) { const a = rnd(TAU), r = rnd(3, 22); part(Math.sin(a) * r, rnd(1, 7), Math.cos(a) * r, rnd(.3, .9), rnd(-.45, -.1), rnd(-.3, .3), Math.random() < .25 ? '#e8cf95' : '#c9c8c4', rnd(.02, .05), rnd(3, 6), { k: 1, a: .6, d: .1 }); } // 떠다니는 재
+  if (dt) for (const b of braziers) if (Math.random() < .45) part(b.x + rnd(-.4, .4), b.y + .15, b.z + rnd(-.4, .4), 0, rnd(1, 2.2), 0, Math.random() < .5 ? '#e8965a' : '#f0c08a', rnd(.35, .65), rnd(.35, .7), { k: 2, a: .4, grow: -.5 });
   window.SPY?.(cam); hud(dt); render(dt);
 }
 addEventListener('resize', resize); if (touch) Q.level = 1; if ([0, 1, 2].includes(store.get('qual'))) { Q.level = store.get('qual'); Q.fixed = 1; } pixel(1); resize(); show('menu'); screen('title'); pickers();
