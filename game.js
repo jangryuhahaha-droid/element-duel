@@ -892,7 +892,7 @@ function control() {
   I.b = [mb, h('KeyQ'), h('KeyE'), h('KeyF'), h('ShiftLeft') || h('ShiftRight'), h('KeyR'), h('KeyX')].map((v, i) => v || tb[i]); if (S.paused) { I.x = I.z = 0; I.b = Array(SK).fill(0); I.jump = false; }
 }
 function aimStep(dt) {
-  if (!me || S.auto) { look = [0, 0]; return; } const k = (held.ArrowLeft ? 1 : 0) - (held.ArrowRight ? 1 : 0), v = (held.ArrowUp ? 1 : 0) - (held.ArrowDown ? 1 : 0);
+  if (!me || S.auto || S.cine || S.ph === 'count') { look = [0, 0]; return; } const k = (held.ArrowLeft ? 1 : 0) - (held.ArrowRight ? 1 : 0), v = (held.ArrowUp ? 1 : 0) - (held.ArrowDown ? 1 : 0);
   if (me.hp > 0) { me.yaw += look[0] + k * dt * 2.2; me.pitch = clamp(me.pitch + look[1] + v * dt * 1.6, -1.5, 1.5); } look = [0, 0];
   if (touch && foe.hp > 0 && !(foe.veil > 0) && S.ph === 'play') { const d = eye(foe).sub(eye(me)); d.y -= .5; d.copy(eye(foe)).sub(cam.position); d.y -= .5; const y = wrap(Math.atan2(-d.x, -d.z) - me.yaw), p = Math.atan2(d.y, Math.hypot(d.x, d.z)) - me.pitch; if (Math.abs(y) < .14 && Math.abs(p) < .16 && sees(me, foe)) { me.yaw += y * dt * 3; me.pitch += p * dt * 2.5; } }
 }
@@ -983,7 +983,7 @@ function camera(dt) {
 }
 function step(dt) {
   if (S.ph === 'end' || S.ph === 'menu' || !me) { stepFx(dt); return; }
-  if (S.auto) think(me, dt); else control(); if (S.mode === 'ai') think(foe, dt);
+  if (!S.auto) control(); if (!S.cine) { if (S.auto) think(me, dt); if (S.mode === 'ai') think(foe, dt); }
   if (S.cine) { stepCine(dt); for (const e of [...fx]) if (e.t <= .6 || e.always) runFx(e, dt); return; }
   stepFighter(me, dt); stepFighter(foe, dt); if (S.ph === 'play' || S.ph === 'over') { stepShots(dt); stepFx(dt); } referee(dt);
 }
