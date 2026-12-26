@@ -1,9 +1,9 @@
-// 피: 제 체력을 깎아 더 세게 때린다. 피는 굳히고 압축해서 다루는 붉은 액체로만 그린다. 수치는 맨 위, 마법은 make 안에 있다
+// 피: 체력이 낮아질수록 더 세게 때린다. 피는 굳히고 압축해서 다루는 붉은 액체로만 그린다. 수치는 맨 위, 마법은 make 안에 있다
 import { curl, join, dome } from './shape.js';
 import { NOISE, time } from './gfx.js';
-const C = '#d0142c', HOT = '#ff3348', DEEP = '#6e0514', COST = [0, 14, 9, 7, 6, 0, 14]; // 마법마다 깎이는 체력
+const C = '#d0142c', HOT = '#ff3348', DEEP = '#6e0514';
 export default {
-  el: { n: 'Blood', c: '#ff5b69', hp: 425, spd: 6.7, beats: 'ice', about: 'Spends its own health for huge hits. The lower it gets, the harder it strikes. Strong against Ice.', sk: [
+  el: { n: 'Blood', c: '#ff5b69', hp: 425, spd: 6.7, beats: 'ice', about: 'Heavy, brutal hits. The lower its own health gets, the harder it strikes. Strong against Ice.', sk: [
     ['Crimson Combo', 'Two blades of blood, then a crossed cut', 2.4],
     ['Red Needle', 'Press blood between your palms, then fire it in a thin line', 5.5],
     ['Bloodburst', 'Six drops circle you. Press again to burst them forward', 7],
@@ -22,12 +22,12 @@ export default {
     const mist = (p, n, s = 1, sz = .7) => { for (let i = 0; i < n; i++) part(p.x + rnd(-.3, .3) * s, p.y + rnd(-.2, .3) * s, p.z + rnd(-.3, .3) * s, rnd(-1, 1) * s, rnd(.1, 1) * s, rnd(-1, 1) * s, i % 2 ? '#7a0a1a' : '#b01428', sz * rnd(.6, 1.2), rnd(.4, .8), { k: 1, a: .4, smoke: 1, grow: .9, d: 2 }); };
     const splat = (p, s, v) => { drops(p, Math.round(26 * s * N_()), 7 * s ** .5, .13 * s ** .5); mist(p, Math.round(5 * s), s); light(p, C, 40 * s); const y = floorAt(p.x, p.z, p.y, 0); if (p.y - y < 2) stain(V(p.x, y, p.z), '#3a040c', .8 * s, .6, 4); };
     const mid = f => V(f.pos.x, f.pos.y + 1.05, f.pos.z), palm = f => f.model.d ? f.model.hand[0].clone().lerp(f.model.hand[1], .5) : eye(f), hand = (f, i) => f.model.d ? f.model.hand[i].clone() : eye(f);
-    /** 대가를 치른다. 이걸로 쓰러지지는 않는다 */
-    const pay = (f, i) => { if (f.sim && S.ph === 'play') f.hp = Math.max(Math.min(f.hp, 12), f.hp - COST[i]); const p = mid(f); for (let n = 0; n < 12; n++) { const a = rnd(TAU); part(p.x + Math.cos(a) * .35, p.y + rnd(-.6, .5), p.z + Math.sin(a) * .35, Math.cos(a) * .6, rnd(.5, 2), Math.sin(a) * .6, '#b81428', rnd(.05, .1), rnd(.4, .7), { k: 1.3, a: .95, d: 1, drop: 1 }); } sfx('heart', f.pos, { v: isMe(f) ? .8 : .5 }); };
+    /** 몸에서 피가 끓어오른다. 보이기만 하고 체력은 깎이지 않는다 */
+    const seethe = f => { const p = mid(f); for (let n = 0; n < 12; n++) { const a = rnd(TAU); part(p.x + Math.cos(a) * .35, p.y + rnd(-.6, .5), p.z + Math.sin(a) * .35, Math.cos(a) * .6, rnd(.5, 2), Math.sin(a) * .6, '#b81428', rnd(.05, .1), rnd(.4, .7), { k: 1.3, a: .95, d: 1, drop: 1 }); } sfx('heart', f.pos, { v: isMe(f) ? .8 : .5 }); };
 
     /* ── Q: 두 손바닥 사이에 피를 모아 누르다가 가늘게 쏜다 ── */
     function start(f, i, T0) {
-      castPose(f.model, SEAL.blood[0], 0); f.model.A.rel = T0; pay(f, 1); sfx('gather', f.pos); const b = new T.Mesh(ball, liqM), c = new T.Mesh(ball, coreM), g = new T.Group(); g.add(b, c); scene.add(g);
+      castPose(f.model, SEAL.blood[0], 0); f.model.A.rel = T0; seethe(f); sfx('gather', f.pos); const b = new T.Mesh(ball, liqM), c = new T.Mesh(ball, coreM), g = new T.Group(); g.add(b, c); scene.add(g);
       f.chg = addFx(T0 + .3, { m: g, up(dt, q, e) { if (f.hp <= 0 || f.chg !== e) { e.e = e.t; g.visible = false; return; } const k = Math.min(1, e.e / T0), p = palm(f), r = k < .55 ? .03 + .27 * (k / .55) : .3 - .22 * ((k - .55) / .45) ** .6; g.position.copy(p); b.scale.set(r * (1 + .2 * Math.sin(e.e * 37)), r * (1 + .2 * Math.cos(e.e * 31)), r); c.scale.setScalar(r * (k > .55 ? .3 + 1.1 * (k - .55) : .01));
         for (let n = 0; n < 4; n++) { const a = rnd(TAU), u = rnd(-1, 1), s = Math.sqrt(1 - u * u), R = rnd(.7, 1.7), x = Math.cos(a) * s, z = Math.sin(a) * s; part(p.x + x * R, p.y + u * R, p.z + z * R, -x * R * 4 - z * 3, -u * R * 4, -z * R * 4 + x * 3, n % 2 ? '#8e0a1c' : HOT, rnd(.04, .1), .24, { k: n % 2 ? 1 : 3, a: .95, d: 0, drop: n % 2 }); } light(p, C, 6 + 22 * k); if (isMe(f)) S.shake = Math.max(S.shake, .05 * k); } });
     }
@@ -36,20 +36,20 @@ export default {
     const burstE = (f, a) => {
       if (f.orbs) { const O = f.orbs; f.orbs = 0; O.go = 1; sfx('scatter', a.o); light(a.o, C, 90); halo(a.o.clone().addScaledVector(a.d, .8), a.d, HOT, 2.4); shakeAt(a.o, .3); if (isMe(f)) ui.kick = 1; const r = V(-a.d.z, 0, a.d.x).normalize(), u = V().crossVectors(r, a.d);
         [[0, 0], [-.09, .03], [.09, .03], [-.19, -.02], [.19, -.02], [-.3, .02], [.3, .02], [-.05, -.06], [.05, .08]].forEach(([x, y], i) => { const d = a.d.clone().addScaledVector(r, x).addScaledVector(u, y).normalize(); addShot(f, 'drop', a.o.clone().addScaledVector(d, .7).add(V(0, -.2, 0)), d.multiplyScalar(SPEC.drop.v), a.id + i * .01); shots.at(-1).t = .36; }); return; }
-      pay(f, 2); if (f.sim) f.cd[2] = .3; const O = f.orbs = { go: 0 }, g = new T.Group(), D = Array.from({ length: 6 }, () => { const m = new T.Mesh(ball, liqM); g.add(m); return m; }); scene.add(g); sfx('gather', a.o, { r: 1.3, v: .8 });
+      seethe(f); if (f.sim) f.cd[2] = .3; const O = f.orbs = { go: 0 }, g = new T.Group(), D = Array.from({ length: 6 }, () => { const m = new T.Mesh(ball, liqM); g.add(m); return m; }); scene.add(g); sfx('gather', a.o, { r: 1.3, v: .8 });
       addFx(6, { m: g, always: 1, up(dt, q, e) { if (O.go || f.orbs !== O || f.hp <= 0) { e.e = e.t; return; } const k = Math.min(1, e.e * 4); D.forEach((m, i) => { const an = e.e * 3.2 + i / 6 * TAU, r = (1 + .08 * Math.sin(e.e * 5 + i)) * k; m.position.set(f.pos.x + Math.cos(an) * r, f.pos.y + 1.15 + .28 * Math.sin(e.e * 2.6 + i * 2), f.pos.z + Math.sin(an) * r); m.scale.set(.13, .13 + .03 * Math.sin(e.e * 9 + i), .13).multiplyScalar(k * (1 + .4 * (q > .85 ? Math.sin(e.e * 40) : 0))); if (Math.random() < .12) part(m.position.x, m.position.y, m.position.z, 0, -.4, 0, '#8e0a1c', .05, .4, { k: 1, a: .9, g: 6, drop: 1 }); }); },
         end() { if (f.orbs === O) { f.orbs = 0; if (f.sim) f.cd[2] = EL.blood.sk[2][2]; drops(mid(f), 14, 3); } } });
     };
     /* ── F: 굳힌 핏방울을 조준한 곳에 쏟아붓는다. 쏘는 동안 겨눔을 따라간다 ── */
     const barrage = (f, a) => {
-      pay(f, 3); const N = 14, GAP = .068, g = new T.Group(), O = Array.from({ length: 5 }, () => { const m = new T.Mesh(ball, liqM); g.add(m); return m; }), r = V(), u = V(); let n = 0; scene.add(g); f.busy = Math.max(f.busy || 0, N * GAP); f.heavy = Math.max(f.heavy || 0, N * GAP); sfx('bloodbig', a.o, { v: .8, r: 1.3 });
+      seethe(f); const N = 14, GAP = .068, g = new T.Group(), O = Array.from({ length: 5 }, () => { const m = new T.Mesh(ball, liqM); g.add(m); return m; }), r = V(), u = V(); let n = 0; scene.add(g); f.busy = Math.max(f.busy || 0, N * GAP); f.heavy = Math.max(f.heavy || 0, N * GAP); sfx('bloodbig', a.o, { v: .8, r: 1.3 });
       const muzzle = i => { const d = dirOf(f.yaw, 0), an = i / 5 * TAU + .3, s = Math.sin(an), c = Math.cos(an); return V(f.pos.x + d.x * .75 - d.z * c * .75, f.pos.y + 1.55 + s * .55, f.pos.z + d.z * .75 + d.x * c * .75); };
       addFx(N * GAP + .25, { m: g, always: 1, up(dt, q, e) {
         if (f.hp <= 0 || S.ph !== 'play') { e.e = e.t; return; } const k = Math.min(1, e.e * 14) * clamp((e.t - e.e) / .2, 0, 1); O.forEach((m, i) => { m.position.copy(muzzle(i)); const b = n % 5 === i ? 1.7 : 1; m.scale.setScalar(.085 * k * b * (1 + .15 * Math.sin(e.e * 40 + i * 2)) + .001); });
         while (n < N && e.e >= n * GAP) { const A = aimOf(f), p = muzzle(n % 5), d = A.p.distanceTo(A.o) < 2 ? A.d.clone() : A.p.clone().sub(p).normalize(); r.set(-d.z, 0, d.x).normalize(); u.crossVectors(r, d); const w = n * 2.4, sp = .02 * Math.sqrt((n % 5) / 5); d.addScaledVector(r, Math.cos(w) * sp).addScaledVector(u, Math.sin(w) * sp).normalize(); addShot(f, 'slug', p, d.clone().multiplyScalar(SPEC.slug.v), a.id + (n + 1) * .01); if (n % 5 === 0) castPose(f.model, 1, n % 10 ? 1 : 0); drops(p, 3, 2.5, .07, { x: d.x * 5, y: 0, z: d.z * 5 }); light(p, HOT, 26); sfx('blood', p, { v: .75, r: 1.25 + (n % 3) * .12, gap: .03 }); if (isMe(f)) { ui.kick = Math.max(ui.kick, .38); S.shake = Math.max(S.shake, .09); } n++; }
       } });
     };
-    const rush = (f, a) => { pay(f, 4); if (f.sim) { f.dash = .22; f.dv = a.m.clone().multiplyScalar(25); f.root = 0; } f.haste = 3; sfx('bloodbig', a.o, { v: .7, r: 1.5 }); sfx('dash_fire', a.o, { v: .3, r: 1.3 }); ringFx(V(f.pos.x, f.pos.y, f.pos.z), C, 2, .3, 3); addFx(3, { up(dt, q, e) { if (!(f.haste > 0) || f.hp <= 0) { e.e = e.t; return; } const n = e.e < .24 ? 5 : Math.random() < .5 ? 1 : 0; for (let i = 0; i < n; i++) { const y = rnd(.2, 1.6); part(f.pos.x + rnd(-.25, .25), f.pos.y + y, f.pos.z + rnd(-.25, .25), rnd(-.4, .4), rnd(.2, 1), rnd(-.4, .4), i % 3 ? '#b01428' : HOT, i % 3 ? rnd(.25, .5) : .05, rnd(.25, .5), i % 3 ? { k: 1.2, a: .4, smoke: 1 } : { k: 4, a: .9 }); } } }); };
+    const rush = (f, a) => { seethe(f); if (f.sim) { f.dash = .22; f.dv = a.m.clone().multiplyScalar(25); f.root = 0; } f.haste = 3; sfx('bloodbig', a.o, { v: .7, r: 1.5 }); sfx('dash_fire', a.o, { v: .3, r: 1.3 }); ringFx(V(f.pos.x, f.pos.y, f.pos.z), C, 2, .3, 3); addFx(3, { up(dt, q, e) { if (!(f.haste > 0) || f.hp <= 0) { e.e = e.t; return; } const n = e.e < .24 ? 5 : Math.random() < .5 ? 1 : 0; for (let i = 0; i < n; i++) { const y = rnd(.2, 1.6); part(f.pos.x + rnd(-.25, .25), f.pos.y + y, f.pos.z + rnd(-.25, .25), rnd(-.4, .4), rnd(.2, 1), rnd(-.4, .4), i % 3 ? '#b01428' : HOT, i % 3 ? rnd(.25, .5) : .05, rnd(.25, .5), i % 3 ? { k: 1.2, a: .4, smoke: 1 } : { k: 4, a: .9 }); } } }); };
     const spikeG = keep(join([new T.ConeGeometry(.13, 1.9, 6).rotateX(Math.PI).translate(0, .95, 0), new T.ConeGeometry(.13, .55, 6).translate(0, 2.17, 0)]));
     /* ── X: 거대한 낫을 겨눈 자리에 내리찍는다 ── */
     let scyG; function scythe() {
@@ -59,7 +59,7 @@ export default {
     let edgeG; const curlEdge = () => edgeG ||= curl([[0, -.8, 9.75], [0, -2.6, 9.92], [0, -4.6, 9.7], [0, -6.7, 9], [0, -8.95, 7.3]], .05, 24, 5);
     const moon = () => { const m = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { time, op: { value: 0 } }, vertexShader: 'varying vec2 u;void main(){u=(uv-.5)*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}', fragmentShader: NOISE + 'uniform float op,time;varying vec2 u;void main(){float r=length(u)*1.7;vec3 q=vec3(u*2.6,4.);float n=fbm(q+fbm(q*2.)*.7),z=sqrt(max(0.,1.-r*r));vec3 c=mix(vec3(.75,.015,.02),vec3(3.6,.42,.24),smoothstep(.3,.68,n)*.7+z*.3)*(.7+.6*z);float d=smoothstep(1.,.985,r),h=pow(max(0.,1.-(r-1.)/.7),3.)*step(1.,r)*.32;gl_FragColor=vec4(mix(vec3(1.3,.05,.06),c,d),(d+h*(1.-d))*op);}' })); m.renderOrder = 0; return m; };
     const chop = (f, a) => {
-      pay(f, 6); const p = ground(a.p, 17, a.o), v = V(p.x - f.pos.x, 0, p.z - f.pos.z), y = (v.length() > 1 ? Math.atan2(v.x, v.z) : Math.atan2(a.d.x, a.d.z)) + 1.2, D = V(Math.sin(y), 0, Math.cos(y)), K = .74, T1 = .62, W = scythe(), h = danger(3), at = V(p.x - D.x * 9.7 * K, p.y + 7.8 * K, p.z - D.z * 9.7 * K); let hit = 0; W.rotation.set(-1.9, y, 0); W.scale.setScalar(.01); scene.add(W); h.x = p.x; h.z = p.z; sfx('gather', p, { r: .8 }); sfx('swingbig', a.o, { v: .9, r: .5 });
+      seethe(f); const p = ground(a.p, 17, a.o), v = V(p.x - f.pos.x, 0, p.z - f.pos.z), y = (v.length() > 1 ? Math.atan2(v.x, v.z) : Math.atan2(a.d.x, a.d.z)) + 1.2, D = V(Math.sin(y), 0, Math.cos(y)), K = .74, T1 = .62, W = scythe(), h = danger(3), at = V(p.x - D.x * 9.7 * K, p.y + 7.8 * K, p.z - D.z * 9.7 * K); let hit = 0; W.rotation.set(-1.9, y, 0); W.scale.setScalar(.01); scene.add(W); h.x = p.x; h.z = p.z; sfx('gather', p, { r: .8 }); sfx('swingbig', a.o, { v: .9, r: .5 });
       addFx(1.75, { m: W, up(dt, q, e) {
         const x = e.e, up = clamp(x / .3, 0, 1), o = clamp((x - 1.15) / .6, 0, 1), fall = clamp((x - T1 + .15) / .15, 0, 1); W.scale.setScalar(K * (1 - (1 - up) ** 3) * (1 - o * .5) + .01); W.position.copy(at); W.position.y += .6 * (1 - fall) - o * o * 7; W.rotation.x = fall > 0 ? -1.72 + 1.75 * fall * fall : -1.35 - .37 * clamp((x - .1) / .36, 0, 1);
         if (x < T1) { const w = W.localToWorld(V(0, rnd(-8, 0), 10)); for (let i = 0; i < 4; i++) part(w.x + rnd(-.4, .4), w.y, w.z + rnd(-.4, .4), 0, -1, 0, '#8e0a1c', rnd(.06, .15), .7, { k: 1, a: .95, g: 11, drop: 1 }); return; }
@@ -118,7 +118,7 @@ vec2 rip(vec2 p,float k){vec2 g=floor(p),f=fract(p)-.5,r=vec2(0.);float h=h21(g+
       surge(f) { const g = f.pos; for (let i = 0; i < 7; i++) { const a = rnd(TAU), r = rnd(.5, 1.7), k = i % 3; part(g.x + Math.cos(a) * r, g.y, g.z + Math.sin(a) * r, -Math.sin(a) * 3, rnd(3, 7), Math.cos(a) * 3, k ? '#9a0c1e' : HOT, k ? rnd(.08, .2) : .05, rnd(.6, 1), k ? { k: 1, a: .95, g: 5, d: .5, drop: 1 } : { k: 4, a: .9 }); } },
       show(f, h, g, end) { if (end) { for (let i = 0; i < 40; i++) { const a = i / 40 * TAU; part(f.pos.x + Math.cos(a) * .9, f.pos.y + 1.1 + Math.sin(a * 2) * .2, f.pos.z + Math.sin(a) * .9, -Math.sin(a) * 3, rnd(.2, 1), Math.cos(a) * 3, i % 3 ? '#9a0c1e' : HOT, rnd(.06, .13), rnd(.5, .8), { k: i % 3 ? 1 : 3, a: .95, g: 2, d: .6, drop: i % 3 }); } } else drops(h, 18, 3, .09); mist(h, 5, .7, .4); sfx(end ? 'bloodbig' : 'blood', f.pos, { v: .8 }); },
       aura(h, n) { if (Math.random() < .55) part(h.x + rnd(-.05, .05), h.y, h.z + rnd(-.05, .05), rnd(-.4, .4), rnd(-.1, .9), rnd(-.4, .4), Math.random() < .75 ? '#9a0c1e' : HOT, rnd(.025, .06), rnd(.3, .5), { k: 1.4, a: .95, g: 4, drop: 1 }); },
-      think({ f, A, B, ok, r, r2, dist, threat }) { const rich = f.hp > f.el.hp * .18; B[1] = rich && ok && r2 && dist < 24; B[2] = f.orbs ? ok && dist < 6 : rich && r2 && A.see && dist < 11; B[3] = rich && ok && r2 && dist < 18; B[4] = rich && r && (threat || (f.orbs && dist > 6)); B[5] = ok; B[6] = rich && ok && r2 && dist < 15; }
+      think({ f, A, B, ok, r, r2, dist, threat }) { B[1] = ok && r2 && dist < 24; B[2] = f.orbs ? ok && dist < 6 : r2 && A.see && dist < 11; B[3] = ok && r2 && dist < 18; B[4] = r && (threat || (f.orbs && dist > 6)); B[5] = ok; B[6] = ok && r2 && dist < 15; }
     };
   }
 };
