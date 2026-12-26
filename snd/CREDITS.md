@@ -20,6 +20,7 @@
 - https://opengameart.org/content/80-cc0-rpg-sfx
 - https://opengameart.org/content/air-whoosh
 - https://opengameart.org/content/breaking-rock
+- https://opengameart.org/content/different-steps-on-wood-stone-leaves-gravel-and-mud
 - https://opengameart.org/content/earth-element-magic-spell
 - https://opengameart.org/content/earthquake-and-open-sesame
 - https://opengameart.org/content/explosions-4

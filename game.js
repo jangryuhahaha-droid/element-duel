@@ -9,8 +9,9 @@ import dark from './dark.js';
 import blood from './blood.js';
 import wood from './wood.js';
 import ice from './ice.js';
+import sand from './sand.js';
 /** 나중에 더한 원소: 파일 하나에 수치, 마법, 궁극기, 효과, AI 가 다 들어 있다 */
-const MORE = { volt, dark, blood, wood, ice };
+const MORE = { volt, dark, blood, wood, ice, sand };
 import { CHARGE, RAISE, SEAL, mage, pose, reset, castPose, KICK, HIT, people, COMBOS, READY } from './body.js';
 const $ = id => document.getElementById(id), UP = V(0, 1, 0), DT = 1 / 60;
 const wrap = a => Math.atan2(Math.sin(a), Math.cos(a));
