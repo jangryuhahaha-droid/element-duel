@@ -439,19 +439,26 @@ export function cracks(col, k = 5) {
 const behind = { value: null }, scr = { value: new T.Vector2(1, 1) }; let iceT = -99;
 /** 투명한 얼음 재질. 뒤가 꺾여 비치고, 두꺼운 곳은 청록으로 짙어지고, 안에 금과 공기 방울이 떠 있다. slab 은 바닥판 */
 export function iceM(o = {}) {
-  const m = new T.ShaderMaterial({ transparent: !!o.slab, depthWrite: !o.slab, side: o.slab ? T.DoubleSide : T.FrontSide, polygonOffset: !!o.slab, polygonOffsetFactor: -4, defines: o.slab ? { SLAB: 1 } : {}, uniforms: { behind, scr, t: { value: skyT }, S: { value: SUN }, op: { value: 1 }, thick: { value: o.thick ?? 1 }, milk: { value: o.milk ?? .5 }, bend: { value: o.bend ?? 1 }, ds: { value: o.ds ?? 1 } },
-    vertexShader: `attribute float h;varying vec3 vP,vW,vN,vO,vB;varying float vH;void main(){vec4 p=vec4(position,1.);vec3 n=normal;mat4 M=modelMatrix;
+  const m = new T.ShaderMaterial({ transparent: !!o.slab, depthWrite: !o.slab, side: o.slab ? T.DoubleSide : T.FrontSide, polygonOffset: !!o.slab, polygonOffsetFactor: -4, defines: o.slab ? { SLAB: 1 } : {}, uniforms: { behind, scr, t: { value: skyT }, S: { value: SUN }, op: { value: 1 }, thick: { value: o.thick ?? 1 }, milk: { value: o.milk ?? .5 }, bend: { value: o.bend ?? 1 }, ds: { value: o.ds ?? 1 }, gw: { value: 1 }, thin: { value: o.thin ?? .16 }, gr: { value: 1 }, rad: { value: 0 }, hw: { value: 0 } },
+    vertexShader: `attribute float h,dl;attribute vec3 bs,ax;uniform float gw,thin;varying vec2 vU;varying float vF;varying vec3 vP,vW,vN,vO,vB;varying float vH;void main(){vec4 p=vec4(position,1.);vec3 n=normal;mat4 M=modelMatrix;vF=0.;vU=vec2(0.);
+#ifndef SLAB
+ // 자라남: 밑동에서 가는 바늘로 뻗은 다음 굵어진다. dl 이 큰 가지는 나중에 돋는다
+ float L2=dot(ax,ax);if(L2>1e-5&&gw<1.){float q=clamp(gw*1.8-dl*.8,0.,1.),al=dot(p.xyz-bs,ax)/L2;vec3 rd=p.xyz-bs-ax*al;p.xyz=bs+ax*al*(1.-pow(1.-q,2.2))+rd*mix(thin,1.,smoothstep(.12,1.,q))*step(.001,q);vF=1.-q;}
+#endif
 #ifdef USE_INSTANCING
  M=modelMatrix*instanceMatrix;
 #endif
  vec4 w=M*p;vW=w.xyz;vN=mat3(M)*n;vP=position*vec3(length(M[0].xyz),length(M[1].xyz),length(M[2].xyz));vO=normalize(transpose(mat3(M))*(w.xyz-cameraPosition));
 #ifdef SLAB
- vB=vec3(1.);vH=0.;vP=w.xyz;vO=normalize(w.xyz-cameraPosition);
+ vU=uv*2.-1.;vB=vec3(1.);vH=0.;vP=w.xyz;vO=normalize(w.xyz-cameraPosition);
 #else
  vB=color;vH=h;
 #endif
  gl_Position=projectionMatrix*viewMatrix*w;}`,
-    fragmentShader: NOISE + `uniform sampler2D behind,t;uniform vec2 scr;uniform vec3 S;uniform float op,thick,milk,bend,ds;varying vec3 vP,vW,vN,vO,vB;varying float vH;
+    fragmentShader: NOISE + `uniform sampler2D behind,t;uniform vec2 scr;uniform vec3 S;uniform float op,thick,milk,bend,ds,gr,rad,hw;varying vec2 vU;varying float vF;varying vec3 vP,vW,vN,vO,vB;varying float vH;
+/** 성에의 깃털 무늬: 씨앗마다 방향이 다른 줄기와 60도로 갈라진 잔가지. 줄기 위에서 0 */
+float fern(vec2 p){vec2 i=floor(p),f=fract(p),b=vec2(0.);float d=9.,id=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 q=vec2(x,y),r=q+h22(i+q)*.8+.1-f;float e=dot(r,r);if(e<d){d=e;b=r;id=h21(i+q+3.);}}
+ float a=floor(id*6.)*1.0472+.4,c=cos(a),s=sin(a);b=vec2(c*b.x-s*b.y,s*b.x+c*b.y);float an=atan(b.y,b.x);an=abs(mod(an+.5236,1.0472)-.5236);float r=length(b);vec2 u=vec2(cos(an),sin(an))*r;return min(u.y*5.,abs(fract((u.x-u.y*.577)*7.)-.5)*1.5+u.y*.9);}
 vec3 env(vec3 n,float l){return textureLod(t,vec2(atan(n.z,n.x)/6.2831853+.5,asin(clamp(n.y,-1.,1.))/3.14159265+.5),l).rgb;}
 void main(){
  vec3 N=normalize(vN),I=normalize(vW-cameraPosition);if(dot(N,I)>0.)N=-N;float nv=clamp(-dot(N,I),0.,1.),dist=length(vW-cameraPosition);
@@ -480,16 +487,20 @@ void main(){
  // 모서리: 가늘고 흰 선과 그 안쪽으로 번지는 빛
  vec3 fw=fwidth(vB)+1e-5,e3=vB/fw;float e=min(e3.x,min(e3.y,e3.z)),eb=min(vB.x,min(vB.y,vB.z)),thin=clamp(14./dist,.25,1.);c+=vec3(.82,.98,1.)*((1.-smoothstep(.3,1.5,e))*.42*thin*smoothstep(.3,.62,vn(Q*2.6+3.))+smoothstep(.1,0.,eb)*.09)*(.45+.75*lit);
  // 밑동과 윗면에 앉은 서리
- float fr=smoothstep(.34,0.,hh+(vn(Q*7.)-.5)*.3)*.7+smoothstep(.55,.95,N.y)*.35*vn(Q*9.);fr*=.55+.6*vn(Q*24.);c=mix(c,vec3(.66,.8,.84)*(.45+.65*lit),clamp(fr,0.,.8));
+ float fr=smoothstep(.34,0.,hh+(vn(Q*7.)-.5)*.3)*.7+smoothstep(.55,.95,N.y)*.35*vn(Q*9.);fr*=.55+.6*vn(Q*24.);c=mix(c,vec3(.66,.8,.84)*(.45+.65*lit),clamp(fr,0.,.8));c=mix(c,vec3(.74,.9,.96)*(.5+.65*lit)*(.72+.5*vn(Q*22.)),smoothstep(0.,.8,vF)*.8); // 갓 언 곳은 뿌옇고 차츰 맑아진다
 #else
  float fr=smoothstep(.42,.72,fbm(vW*.9))*.72*(.5+.7*vn(vW*16.));c=mix(c,vec3(.62,.8,.85),fr);
+ // 번짐: 가장자리가 깃털처럼 갈라지며 나아가고, 갓 언 테두리는 하얗다. rad 는 크기(m), hw 가 있으면 길쭉한 길
+ if(rad>0.){float am=min(1.,rad*.3),z=.5+.5*vU.y,b=(gr-z)*rad,mg=hw>0.?min(b,min(b*.55,hw*.86)-abs(vU.x)*hw):(gr-length(vU))*rad;
+  vec2 wq=vW.xz+(vec2(vn(vec3(vW.xz*3.,1.)),vn(vec3(vW.xz*3.,7.)))-.5)*.12;float rg=min(fern(wq*1.15),1.)*.6+min(fern(wq*3.1+5.),1.)*.4;mg+=am*((fbm(vec3(vW.xz*.7,5.))-.5)*1.6+.35-rg*1.5);
+  float fresh=smoothstep(1.7*am,0.,mg),ln=smoothstep(.45,.05,rg);c=mix(c,vec3(.72,.93,1.)*(.55+.6*ln),clamp(fresh*(.35+.6*ln)+ln*.16,0.,.9));gl_FragColor=vec4(c,op*smoothstep(0.,.1*am,mg)*mix(.94,.45+.5*ln,fresh));return;}
 #endif
  vec3 gc=Q*46.;float gl0=step(.9965,h31(floor(gc)))*smoothstep(.4,.1,length(fract(gc)-.5))*pow(max(vn(Q*11.+I*9.),0.),3.);c+=vec3(1.)*gl0*5.;
  gl_FragColor=vec4(c,op);}` });
   m.vertexColors = !o.slab; return m;
 }
 /** 얼음은 다른 것이 모두 그려진 다음에 따로 그린다 */
-export const icy = m => { m.layers.set(1); iceT = time.value; return m; };
+export const icy = m => { m.layers.set(1); iceT = time.value; m.userData.g ??= 1; m.onBeforeRender = (r, s, c, q, w) => { if (w.uniforms?.gw) { w.uniforms.gw.value = m.userData.g ?? 1; w.uniformsNeedUpdate = true; } }; return m; };
 /** 엘사의 눈꽃: 바닥에 여섯 갈래로 자라나는 서리. gr 0~1 */
 export function snowflake(k = 1.6) {
   return new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -6, uniforms: { op: { value: 1 }, gr: { value: 1 }, k: { value: k } },
