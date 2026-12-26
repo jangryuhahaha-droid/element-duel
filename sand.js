@@ -11,7 +11,7 @@ export default {
     ['Sandslip', 'Crumble into sand and reappear ahead', 4],
     ['Maw of the Dunes', 'The arena turns to sand. Something under it is hungry', 0],
     ['Burial', 'Two dunes rise around your target and slam shut', 8]] },
-  act: [0, 1, 2, 4, 5, 6, 2], mood: [.86, .7, .48], want: 11,
+  act: [0, 1, 2, 4, 5, 6, 2], cine: .9, mood: [.86, .7, .48], want: 11,
   spec: { sand: { v: 60, d: 13, r: .44, mag: .55, big: 1.8, push: 5 } },
   combo: { g: .48, w: [.13, .13, .23] },
   make(G) {
@@ -137,32 +137,34 @@ diffuseColor.rgb=mix(vec3(.52,.335,.155),vec3(.82,.6,.33),.35+.4*w+.25*rp*fd)*(1
       return g;
     };
     const spout = (p, s = 1) => { grains(V(p.x, .5, p.z), 90 * s, 13, 1.5, .12, 2.4); for (let i = 0; i < 20 * s; i++) { const a = rnd(TAU), r = rnd(1.5, 3.4); part(p.x + Math.cos(a) * r, .4, p.z + Math.sin(a) * r, Math.cos(a) * rnd(2, 7), rnd(4, 13), Math.sin(a) * rnd(2, 7), i % 2 ? GRAIN : DUST, rnd(1, 2.2), rnd(.9, 1.7), { k: .85, a: .5, smoke: 1, grow: .9, g: 7, d: .8 }); } };
+    const wormWay = (b, p, A) => { const ux = p.x - b.x, uz = p.z - b.z, L = Math.hypot(ux, uz) || 1; return [[-80, -50], [-54, -32], [-34, -15], [-18, -.5], [-15, 9], [-9, 14], [Math.min(1, L * .2), 15.5], [L * .68, 15.5], [L, 7], [L + .6, -10], [L + .6, -150]].map(([z, y], i) => (A ? A[i] : V()).set(b.x + ux / L * z, y, b.z + uz / L * z)); };
     const prop = (f, d) => {
       const m = new T.Group(), D = desert(f.pos), sky = dome([.13, .085, .045], [.56, .4, .22]), wm = wormOf(), r = V(-d.z, 0, d.x), t = other(f), far = clamp(Math.hypot(t.pos.x - f.pos.x, t.pos.z - f.pos.z), 8, 24) + 15, b = V(f.pos.x + d.x * far, 0, f.pos.z + d.z * far), sg = (f.pos.x * d.z - f.pos.z * d.x) > 0 ? 1 : -1; m.add(sky, D, wm); scene.add(m); wm.visible = false;
-      const A = [[-80, -50], [-54, -32], [-34, -15], [-18, -.5], [-7, 7.5], [1, 10.6], [8, 10.6], [16, 8.4], [24, 3], [28, -12], [28, -130]].map(([z, y]) => V(b.x - d.x * z, y, b.z - d.z * z)); wm.path(11, A);
-      const P = { A, m, D, sky, wm, b, e: 0, s: 52, T0: .7, put(dt) { P.e += dt; const x = P.e, U = D.U; U.R.value = x < .12 ? 2.2 * x / .12 : 2.2 + 44 * clamp((x - .12) / .9, 0, 1) ** 1.35; sky.material.uniforms.op.value = Math.min(.86, x * 1.3) * U.A.value;
+      // 모래 밑에서 솟아 상대 머리 위로 굽는 길. 처음부터 덮칠 때까지 이 길 하나만 따라 앞으로만 간다
+      const A = wormWay(b, V(t.pos.x, 0, t.pos.z)), W = clamp(Math.hypot(t.pos.x - f.pos.x, t.pos.z - f.pos.z) * .85, 7.5, 11); wm.path(W, A); const sA = wm.near(V().lerpVectors(A[2], A[3], .25)), sB = wm.near(V().lerpVectors(A[4], A[5], .5)), RISE = 1.95;
+      const P = { A, m, D, sky, wm, b, e: 0, s: sA, v: 0, W, T0: .55, put(dt) { P.e += dt; const x = P.e, U = D.U; U.R.value = x < .12 ? 2.2 * x / .12 : 2.2 + 44 * clamp((x - .12) / .9, 0, 1) ** 1.35; sky.material.uniforms.op.value = Math.min(.86, x * 1.3) * U.A.value;
           if (U.R.value < 42) for (let i = 0; i < 12 * N_(); i++) { const an = rnd(TAU), q = U.R.value - .8, px = f0.x + Math.cos(an) * q, pz = f0.z + Math.sin(an) * q; if (Math.hypot(px, pz) < 26) part(px, rnd(.4, 1.2), pz, Math.cos(an) * 9, rnd(1, 4), Math.sin(an) * 9, i % 3 ? GRAIN : DUST, i % 3 ? rnd(.05, .11) : rnd(.7, 1.4), .7, i % 3 ? { k: 1, a: 1, g: 9 } : { k: .85, a: .42, smoke: 1, grow: 1, d: 2 }); }
           for (let i = 0; i < 4 * N_(); i++) part(rnd(-20, 20), rnd(.2, 5), rnd(-20, 20), rnd(7, 13), rnd(-.4, .4), rnd(1, 4), i % 2 ? PALE : GRAIN, rnd(.02, .05), .9, { k: 1.1, a: .8, d: 0 }); // 옆으로 날리는 모래바람
-          if (!P.strike && x > P.T0) { if (!wm.visible) { wm.visible = true; sfx('roar', b, { v: 1.3 }); S.shake = Math.max(S.shake, .9); } const u = clamp((x - P.T0) / .75, 0, 1); P.s = 52 + 53 * (1 - (1 - u) ** 2.2) + Math.min(3, (x - P.T0) * 1.5); wm.put(P.s, S01(.35, .8, u)); if (!P.up && u > .3) { P.up = 1; for (const k of [-1, 0, 1]) spout(V(b.x + r.x * k * 10 - d.x * 4, 0, b.z + r.z * k * 10 - d.z * 4), 1.8); } if (Math.random() < .6) dust(V(b.x + r.x * rnd(-10, 10) - d.x * 6, 1, b.z + r.z * rnd(-10, 10) - d.z * 6), 1, 4); } },
-        pre(e, dt) { P.put(dt); S.shake = Math.max(S.shake, .1 + (P.e < 1 ? .1 : 0)); },
+          if (!P.strike && x > P.T0) { if (!wm.visible) { wm.visible = true; sfx('roar', b, { v: 1.3 }); S.shake = Math.max(S.shake, .5); } const u = Math.min(1.1, (x - P.T0) / RISE), s1 = sA + (sB - sA) * (.55 * u + .45 * u * u); P.v = (sB - sA) * (.55 + .9 * u) / RISE; P.s = s1; wm.put(P.s, S01(.3, .85, u)); if (!P.up && wm.head.y > -W * .45) { P.up = 1; for (const k of [-1, 0, 1]) spout(V(b.x + r.x * k * 10 - d.x * 4, 0, b.z + r.z * k * 10 - d.z * 4), 1.8); } if (Math.random() < .6) dust(V(b.x + r.x * rnd(-10, 10) - d.x * 6, 1, b.z + r.z * rnd(-10, 10) - d.z * 6), 1, 4); } },
+        pre(e, dt) { P.put(dt); S.shake = Math.max(S.shake, P.e > .5 ? .2 : .12); },
         cam(q, R, ok) { let p; for (const x of [1.9, -1.9, 3.4, -3.4, 0]) { p = V(f.pos.x - d.x * (5 - q * 1.2) + R.x * x, f.pos.y + 3 - q * 1.5, f.pos.z - d.z * (5 - q * 1.2) + R.z * x); if (ok(p, V(f.pos.x, 1.5, f.pos.z))) break; } const k = S01(.35, .75, q); return [p, V(f.pos.x + d.x * (7 + 9 * k), .1 + 5.2 * k, f.pos.z + d.z * (7 + 9 * k))]; } }, f0 = f.pos.clone(); return P;
     };
     /* 벌린 입 그대로 몸을 세웠다가 위에서 덮쳐 삼키고, 긴 몸통이 뒤따라 모래 속으로 쏟아져 들어간다. TL 까지만 상대를 따라가므로 그 뒤에 구르면 피한다 */
     const ult = (f, a) => {
-      const d = flat(a.d), P = f.prop || prop(f, d), t = other(f), wm = P.wm, U = P.D.U, TL = .62, T1 = 1.18, OUT = 1.25, b = P.b, p = V(t.pos.x, 0, t.pos.z), s0 = P.s, h = danger(6); P.used = P.strike = 1; f.prop = null; setMood('sand', 4.6); sfx('wormsign'); sfx('roar', b, { v: 1.3, r: .85 }); wm.visible = true;
-      const W = clamp(Math.hypot(p.x - f.pos.x, p.z - f.pos.z) * .85, 7.5, 11), C0 = P.A.map(q => q.clone()), C1 = P.A.map(q => q.clone()), Cx = P.A.map(q => q.clone()); let hit = 0, ate = 0, spat = 0, s = s0, sa = 0, sh = 0, sink = 0;
-      const aim = () => { const ux = p.x - b.x, uz = p.z - b.z, L = Math.hypot(ux, uz) || 1, at = (i, z, y) => C1[i].set(b.x + ux / L * z, y, b.z + uz / L * z); at(4, -15, 9); at(5, -9, 14); at(6, Math.min(1, L * .2), 15.5); at(7, L * .68, 15.5); at(8, L, 7); at(9, L + .6, -10); at(10, L + .6, -150); };
-      const pose = k => { Cx.forEach((q, i) => q.lerpVectors(C0[i], C1[i], k)); wm.path(11 + (W - 11) * k, Cx); };
-      addFx(4.7, { m: P.m, up(dt, q, e) {
+      const d = flat(a.d), P = f.prop || prop(f, d), t = other(f), wm = P.wm, U = P.D.U, TL = .85, T1 = 1.41, OUT = 1.25, b = P.b, p = V(t.pos.x, 0, t.pos.z), s0 = P.s, h = danger(6); P.used = P.strike = 1; f.prop = null; setMood('sand', 4.85); sfx('wormsign'); sfx('roar', b, { v: 1.3, r: .85 }); wm.visible = true;
+      const W = P.W, v0 = P.v, C0 = P.A.map(q => q.clone()), C1 = P.A.map(q => q.clone()), Cx = P.A.map(q => q.clone()); let hit = 0, ate = 0, spat = 0, s = s0, sa = 0, sh = 0, sink = 0;
+      const aim = () => wormWay(b, p, C1);
+      const pose = k => { Cx.forEach((q, i) => q.lerpVectors(C0[i], C1[i], k)); wm.path(W, Cx); };
+      addFx(4.95, { m: P.m, up(dt, q, e) {
         const x = e.e; P.put(dt); if (S.shake < .12) S.shake = .12; h.x = p.x; h.z = p.z;
-        if (x < TL) { const gx = t.pos.x - p.x, gz = t.pos.z - p.z, l = Math.hypot(gx, gz) || 1, v = Math.min(l, 8 * dt); p.x += gx / l * v; p.z += gz / l * v; aim(); const k = S01(0, TL - .06, x); pose(k); sa = wm.near(C1[6]); s = s0 + (sa - s0) * k; S.shake = Math.max(S.shake, .3 * k); }
-        else if (!hit) { if (!sh) { aim(); pose(1); sa = wm.near(C1[6]); sh = wm.near(V(p.x, 2.5, p.z)); sfx('roar', p, { v: 1.2, r: 1.15 }); } const k = clamp((x - TL) / (T1 - TL), 0, 1); s = sa + (sh - sa) * k ** 1.9; dust(V(p.x + rnd(-W, W) * .7, .4, p.z + rnd(-W, W) * .7), 2, 2.2); }
+        if (x < TL) { const gx = t.pos.x - p.x, gz = t.pos.z - p.z, l = Math.hypot(gx, gz) || 1, v = Math.min(l, 8 * dt); p.x += gx / l * v; p.z += gz / l * v; aim(); const k = clamp(x / TL, 0, 1); pose(S01(0, .9, k)); sa = wm.near(C1[6]); const D = Math.max(.1, sa - s0); s = Math.max(s, s0 + D * (k * k * (3 - 2 * k)) + Math.min(v0 * TL, D * 2.5) * (k * (1 - k) ** 2)); /* 솟던 빠르기 그대로 이어서 */ S.shake = Math.max(S.shake, .3 * k); }
+        else if (!hit) { if (!sh) { aim(); pose(1); sa = wm.near(C1[6]); sh = wm.near(V(p.x, 2.5, p.z)); sfx('roar', p, { v: 1.2, r: 1.15 }); } const k = clamp((x - TL) / (T1 - TL), 0, 1); s = sa + (sh - sa) * k ** 1.9; s = Math.max(s, sa); dust(V(p.x + rnd(-W, W) * .7, .4, p.z + rnd(-W, W) * .7), 2, 2.2); }
         else s += dt * 88 * (W / 11);
         wm.put(s, 1);
         if (!hit && x >= T1) { hit = 1; h.off(); U.Cc.value.set(p.x, p.z, W * .72, 0);
           const l = Math.hypot(t.pos.x - p.x, t.pos.z - p.z); if (l < W * .58 && t.pos.y < 6 && t.hp > 0) { ate = 1; hurt(t, 46, f, { trap: OUT, u: 1 }); t.hide = OUT; } else if (l < W + .6 && t.pos.y < 5) hurt(t, 26, f, { k: knock(p, t, 15, 8), slow: 1, u: 1 });
           white('#ffe2a4', .4); sfx('boom_sand'); duck(.25, 1.6); S.shake = 1.8; for (let i = 0; i < 7; i++) spout(V(p.x + Math.cos(i * .898) * W, 0, p.z + Math.sin(i * .898) * W), 1.3); smoke(V(p.x, 1, p.z), 18, W, DUST, .9); ringFx(V(p.x, .3, p.z), C, W * 1.7, .5, 1.6); light(V(p.x, 2, p.z), '#a8773c', 40); chip(f, V(p.x, 1, p.z), 60, W * .8); covering(f, k => Math.hypot(k.x - p.x, k.z - p.z) < W, 45); }
-        if (hit) { const g = x - T1; sink = clamp((x - 3.5) / 1.1, 0, 1); U.Cc.value.w = Math.min(1, g * 9) * (1 - sink); U.A.value = 1 - sink; if (ate && isMe(t) && g < OUT - .1) white('#0d0703', 1); /* 삼켜지면 눈앞이 캄캄하다 */
+        if (hit) { const g = x - T1; sink = clamp((x - 3.73) / 1.1, 0, 1); U.Cc.value.w = Math.min(1, g * 9) * (1 - sink); U.A.value = 1 - sink; if (ate && isMe(t) && g < OUT - .1) white('#0d0703', 1); /* 삼켜지면 눈앞이 캄캄하다 */
           if (g < OUT) { S.shake = Math.max(S.shake, .45); for (let i = 0; i < 7 * N_(); i++) { const an = rnd(TAU); part(p.x + Math.cos(an) * W * 1.05, 1.2, p.z + Math.sin(an) * W * 1.05, Math.cos(an) * 5, rnd(2, 9), Math.sin(an) * 5, i % 2 ? GRAIN : DUST, i % 2 ? .12 : 1.5, .8, { k: .9, a: .7, g: 9, smoke: !(i % 2) }); } } else wm.visible = false;
           if (ate && !spat && g > OUT - .03) { spat = 1; t.hide = 0; const c = V(t.pos.x, .8, t.pos.z), o = flat(V(f.pos.x - p.x + .01, 0, f.pos.z - p.z)); hurt(t, 20, f, { k: V(o.x * 5, 10, o.z * 5), slow: 1, u: 1 }); spout(c, 1.4); sfx('sandhit', c, { v: 1.3, r: .7 }); } }
       }, end() { h.off(); if (t.hide > 0 && ate && !spat) t.hide = 0; } });

@@ -305,7 +305,7 @@ function stream(f, o) {
 /** 조준을 조금씩 벌려 여러 발을 쏜다 */
 function fan(f, a, kind, n, fn) { const r = V(-a.d.z, 0, a.d.x).normalize(), u = V().crossVectors(r, a.d); for (let i = 0; i < n; i++) { const [x, y] = fn(i), d = a.d.clone().addScaledVector(r, x).addScaledVector(u, y).normalize(); addShot(f, kind, a.o.clone().addScaledVector(d, .95).add(V(0, -.12, 0)), d.multiplyScalar(SPEC[kind].v), a.id + i * .01); } }
 /* ═════ 궁극기 연출: 수인을 맺고, 기운을 터뜨리고, 거대한 마법이 모습을 드러낸다. 그동안 둘 다 멈춘다 ═════ */
-const CINE = [1.2, 1.9, 3.5], MOOD = { fire: [.9, .46, .36], water: [.36, .55, .74], wind: [.36, .5, .48], earth: [.72, .52, .34] };
+const CINE = [1.2, 1.9, 3.5], cineEnd = f => CINE[2] + (MORE[f.k]?.cine || 0), MOOD = { fire: [.9, .46, .36], water: [.36, .55, .74], wind: [.36, .5, .48], earth: [.72, .52, .34] };
 const moodV = V(1, 1, 1), flat = d => V(d.x, 0, d.z).normalize();
 function setMood(k, t) { S.md = { k, t }; }
 function white(c, a = .8) { document.documentElement.style.setProperty('--u', c); ui.white = calm ? a * .3 : a; }
@@ -325,7 +325,7 @@ function stepCine(dt) {
   if (e > CINE[0] && e < CINE[1] + .5 && f.model.d && !S.auto) surge(f, e - CINE[0]);
   if (C.n === 4 && e >= CINE[1]) { C.n++; f.prop = PROP[f.k](f, C.d); white(EL[f.k].c, .5); sfx(f.k === 'earth' ? 'rumble' : 'ult_' + f.k); S.shake = .5; }
   if (f.prop && !f.prop.used && e >= CINE[1]) f.prop.pre(e - CINE[1], dt);
-  if (e >= CINE[2]) { setMood(f.k, 5); nextCine(); }
+  if (e >= cineEnd(f)) { setMood(f.k, 5); nextCine(); }
 }
 /** 몸에서 솟구치는 기운 */
 function surge(f, e) {
@@ -341,7 +341,7 @@ function cineCam() {
   if (e < CINE[0]) { // 손: 맺을 때마다 자리를 옮긴다
     const n = Math.min(2, Math.floor(e / (CINE[0] / 3))), q = e / (CINE[0] / 3) - n, h = f.model.d ? f.model.hand[0].clone().lerp(f.model.hand[1], .5) : V(o.x, o.y + 1.4, o.z); if (C.hn !== n || q < .4) { C.hn = n; C.h = h; } at = C.h.clone(); at.y += .02; const s = [.62, -.5, .12][n], l = [1.02, .95, 1.25][n] - q * .1; p = at.clone().addScaledVector(d, l * Math.cos(s)).addScaledVector(r, l * Math.sin(s)); p.y += [.1, .02, -.06][n]; fov = port ? 42 : 27; if (n === 2) at.y += .08;
   } else if (e < CINE[1]) { const q = (e - CINE[0]) / (CINE[1] - CINE[0]); at = V(o.x, o.y + 1.35, o.z); for (const s of [.45, -.45, 0, 1, -1]) { p = at.clone().addScaledVector(d, Math.cos(s) * (3.3 - q * .5)).addScaledVector(r, Math.sin(s) * 3); p.y = o.y + .55; if (free1(p, at)) break; } fov = port ? 62 : 46; }
-  else { const q = Math.min(1, (e - CINE[1]) / (CINE[2] - CINE[1])); [p, at] = f.prop?.cam?.(q, r, free1) || [V(o.x + d.x * 9, 2, o.z + d.z * 9), o]; const R = Math.hypot(p.x, p.z); if (R > 22.4) { p.x *= 22.4 / R; p.z *= 22.4 / R; } fov = port ? 78 : 62; }
+  else { const q = Math.min(1, (e - CINE[1]) / (cineEnd(f) - CINE[1])); [p, at] = f.prop?.cam?.(q, r, free1) || [V(o.x + d.x * 9, 2, o.z + d.z * 9), o]; const R = Math.hypot(p.x, p.z); if (R > 22.4) { p.x *= 22.4 / R; p.z *= 22.4 / R; } fov = port ? 78 : 62; }
   lensTo(fov); cam.position.copy(p); const k = S.shake; S.shake = Math.max(0, k - .012); cam.position.add(V(rnd(-1, 1), rnd(-1, 1), rnd(-1, 1)).multiplyScalar(k * .05)); cam.lookAt(at); me.model.visible = foe.model.visible = true; if (f === foe && e < CINE[1]) me.model.visible = false; if (f === me && e < CINE[1]) foe.model.visible = false; return true;
 }
 /** 불덩이가 부풀며 흩어지는 폭발 */
