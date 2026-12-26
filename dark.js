@@ -73,15 +73,15 @@ export default {
         cam(q, R, ok) { let p; for (const x of [2, -2, 4, -4, 0]) { p = V(f.pos.x + d.x * (7 + q * 2.4) + r.x * x, .7, f.pos.z + d.z * (7 + q * 2.4) + r.z * x); if (ok(p, V(f.pos.x, 1.3, f.pos.z))) break; } return [p, V(f.pos.x - d.x * 4, 5.2 + q * 2.4, f.pos.z - d.z * 4)]; } }; return P;
     };
     const ult = (f, a) => {
-      const d = flat(a.d), P = f.prop || prop(f, d); P.used = 1; f.prop = null; setMood('dark', 5.5); const p = ground(a.p, 30, a.o), t = other(f), m = new T.Group(), H = Array.from({ length: 6 }, (_, i) => { const h = hand(i % 2 ? 1 : -1); h.userData = { a: i / 6 * TAU, s: i % 2 ? 1.15 : 1.4 }; m.add(h); return h; }), hz = danger(5), T1 = 1.25, T2 = 2.75; scene.add(m); let got = 0, end = 0, held = 0; const w = new T.Mesh(G.ringG, glowM(C, 4, .9)); scene.add(w); sfx('grasp', p, { r: .7, v: 1.2 });
+      const d = flat(a.d), P = f.prop || prop(f, d); P.used = 1; f.prop = null; setMood('dark', 5.5); const p = ground(a.p, 30, a.o), t = other(f), m = new T.Group(), H = Array.from({ length: 6 }, (_, i) => { const h = hand(i % 2 ? 1 : -1); h.userData = { a: i / 6 * TAU, s: i % 2 ? 1.15 : 1.4 }; m.add(h); return h; }), hz = danger(5), T1 = 1.25, T2 = 2.75; scene.add(m); let got = 0, end = 0, held = 0; sfx('grasp', p, { r: .7, v: 1.2 });
       addFx(4.4, { m: P.m, up(dt, q, e) { P.k = clamp((e.e - 3.1) / 1.2, 0, 1); P.put(dt); } });
       addFx(3.6, { m, up(dt, q, e) {
-        const x = e.e; if (x < T1 || held) { const u = V(t.pos.x - p.x, 0, t.pos.z - p.z), l = u.length(), v = Math.min(l, (held ? 30 : 7.4) * dt); if (l > .01 && l < 14) p.addScaledVector(u.divideScalar(l), v); p.y = floorAt(p.x, p.z, p.y + .5, 0); } hz.x = p.x; hz.z = p.z; w.position.set(p.x, p.y + .07, p.z); w.scale.setScalar(4.4 * (1 + .04 * Math.sin(x * 20))); w.visible = x < T1;
+        const x = e.e; if (x < T1 || held) { const u = V(t.pos.x - p.x, 0, t.pos.z - p.z), l = u.length(), v = Math.min(l, (held ? 30 : 7.4) * dt); if (l > .01 && l < 14) p.addScaledVector(u.divideScalar(l), v); p.y = floorAt(p.x, p.z, p.y + .5, 0); } hz.x = p.x; hz.z = p.z;
         const rise = Math.min(1, x / T1), grab = clamp((x - T1 + .1) / .22, 0, 1), cr = clamp((x - T2 + .16) / .18, 0, 1), out = clamp((x - T2 - .25) / .5, 0, 1); H.forEach((h, i) => { const u = h.userData, r = 4.3 - 2.5 * grab - .5 * cr, an = u.a + x * .25; h.position.set(p.x + Math.sin(an) * r, p.y - 7.6 * u.s * (1 - rise ** .7 * .8 - .2 * grab) - 8 * out - 2.6 * grab * u.s * .55 - cr * 1.2, p.z + Math.cos(an) * r); h.rotation.set(-.15 + .5 * grab + .18 * cr, an + Math.PI, 0, 'YXZ'); h.scale.setScalar(u.s); h.grip(-.2 + .75 * grab + .4 * cr, .12); });
         if (Math.random() < .8) murk(V(p.x + rnd(-3, 3), p.y + .3, p.z + rnd(-3, 3)), 1, 2.4, 1.6); shakeAt(p, .14);
         if (!got && x >= T1) { got = 1; shakeAt(p, .8); sfx('darkbig', p, { v: 1.2, r: .8 }); light(V(p.x, 2, p.z), C, 200); murk(p, 24, 4, 2); if (Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < 4.6 && t.pos.y < p.y + 5) { held = 1; hurt(t, 13, f, { trap: T2 - T1, u: 1 }); } covering(f, c => Math.hypot(c.x - p.x, c.z - p.z) < 5, 30); }
         if (!end && x >= T2) { end = 1; hz.off(); boom(f, V(p.x, p.y, p.z)); }
-      }, end() { free(w); hz.off(); } });
+      }, end: hz.off });
     };
     function boom(f, p) {
       const c = V(p.x, p.y + 1, p.z); blast(f, c, 6.4, 45, { kn: 12, up: 8, slow: 1.5, u: 1 }); white('#5b2fd0', .3); sfx('boom_dark'); duck(.25, 1.6); shakeAt(p, 1.6); light(V(p.x, 3, p.z), C, 900); murk(c, 44, 7, 3.4); motes(c, 140 * N_(), 21, .11); ringFx(p, C, 24, .8, 4); ringFx(p, C, 13, .6, 5); stain(p, '#05030b', 7.5, .95, 12);
