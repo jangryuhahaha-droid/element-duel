@@ -950,6 +950,9 @@ $('sens').value = S.sens; $('vol').value = S.vol; volume(S.vol, S.mus); $('mus')
 /** 음악 켜기/끄기: M 키 */
 function drawMus() { $('mus').value = S.mus; }
 function toggleMus() { if (S.mus) { store.set('musOn', S.mus); S.mus = 0; } else S.mus = store.get('musOn', .5) || .5; store.set('mus', S.mus); volume(S.vol, S.mus); drawMus(); }
+/** 시험용 치트: AI 대전에서만 궁극기를 바로 채운다. PC는 T, 폰은 위쪽 시계를 누른다 */
+function cheat() { if (S.mode !== 'ai' || S.ph !== 'play' || S.auto || S.paused || S.cine || me.hp <= 0) return; me.ult = 100; me.cd[ULT] = 0; sfx('power'); }
+addEventListener('keydown', e => { if (e.code === 'KeyT' && e.target.tagName !== 'INPUT' && !e.repeat) cheat(); }); $('clock').addEventListener('pointerdown', cheat);
 addEventListener('keydown', e => { if (e.code === 'KeyM' && e.target.tagName !== 'INPUT' && !e.repeat) toggleMus(); }); drawMus();
 /* 메뉴는 화살표와 Enter 로도 움직인다 */
 addEventListener('keydown', e => {
