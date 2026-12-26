@@ -65,7 +65,9 @@ const SPEC = { // v 속도, d 피해, r 크기, g 낙하, mag 상대 쪽으로 �
   bird: { v: 17, d: 13, r: .34, burn: 1.5, home: 2.4 }, mega: { v: 21, d: 31, r: .8, splash: 3.4, burn: 2 }, orb: { v: 25, d: 20, r: .7, push: 15, up: 5 }
 };
 // 기본 공격 3연타: g 타격 사이 초, w 휘두르기 시작해 쏠 때까지 초. 세 번째 뒤에 쉬는 시간은 위 표의 재사용 초
+const COOL = 1.3;
 const COMBO = { fire: { g: .52, w: [.13, .13, .23] }, water: { g: .48, w: [.13, .13, .22] }, wind: { g: .42, w: [.095, .095, .17] }, earth: { g: .64, w: [.17, .17, .29] } }, BIG = 1.6;
+for (const k in EL) for (const i of [1, 2, 3, 4, 6]) EL[k].sk[i][2] = Math.round(EL[k].sk[i][2] * COOL * 2) / 2; // 기술 재사용 시간 전체를 한 번에 조절한다
 for (const k in MORE) { ACT[k] = MORE[k].act; COMBO[k] = MORE[k].combo; Object.assign(SPEC, MORE[k].spec); }
 const DIFF = {
   easy: { n: 'Easy', err: .1, lead: .3, turn: 4, fire: .5, dodge: .15, dmg: .75 },
@@ -1010,7 +1012,7 @@ function draw(dt) {
   window.SPY?.(cam); hud(dt); render(dt);
 }
 /* 나중에 더한 원소를 등록한다. 각 파일은 여기 있는 도우미(G)만 써서 마법을 만든다 */
-const TOOLS = { T, V, S, rnd, clamp, TAU, UP, RAD, scene, cam, cols, covers, Q, EC, EL, SPEC, SHOT, MOOD, pbr, energy, plasma, cracks, mesh, part, burst, puff, addFx, light, glowM, free, keep, gem, ball, big4, rocks, ringG, ringT, tube, cone, tailG, crownG, rockM, keepSpike, stainG, fire, smoke, embers, ringFx, halo, stain, warn, danger, ground, shoot, addShot, endShot, fan, stream, blast, chip, chipAt, wallsIn, covering, bolt, fireball, white, shakeAt, setMood, march, sees, floorAt, near, solid, inBody, walled, eye, dirOf, flat, other, hurt, knock, zip, reach, N_, sfx, duck, calm, ui, castPose, COMBOS, READY, SEAL, RAISE, CHARGE, wrap, rope, wyrm, mage, pose, reset, people, shots, isMe: f => f === me && !S.auto };
+const TOOLS = { T, V, S, rnd, clamp, TAU, UP, RAD, scene, cam, cols, covers, Q, EC, EL, SPEC, SHOT, MOOD, pbr, energy, plasma, cracks, mesh, part, burst, puff, addFx, light, glowM, free, keep, gem, ball, big4, rocks, ringG, ringT, tube, cone, tailG, crownG, rockM, keepSpike, stainG, fire, smoke, embers, ringFx, halo, stain, warn, danger, ground, shoot, addShot, endShot, fan, stream, blast, chip, chipAt, wallsIn, covering, bolt, fireball, white, shakeAt, setMood, march, sees, floorAt, near, solid, inBody, walled, eye, dirOf, flat, other, hurt, knock, zip, reach, N_, sfx, duck, calm, ui, castPose, COMBOS, READY, SEAL, RAISE, CHARGE, wrap, aimOf, rope, wyrm, mage, pose, reset, people, shots, isMe: f => f === me && !S.auto };
 /** 한 자리 둘레의 벽과 지형지물을 한 번씩 깎는다 */
 function covering(f, on, d, done, y = 1) { wallsIn(f, on, d, done); covers.forEach((c, i) => { if (c.stage < 2 && !done?.has(i) && on(c.c)) { done?.add(i); const o = V(f.pos.x - c.c.x, 0, f.pos.z - c.c.z).normalize(); chipAt(f, i, V(c.c.x + o.x * .8, y, c.c.z + o.z * .8), d); } }); }
 for (const k in MORE) { const x = X[k] = MORE[k].make(TOOLS); CAST[k] = [strike, ...x.cast]; PROP[k] = x.prop; MOOD[k] = MORE[k].mood; Object.assign(SHOT, x.shot); }

@@ -434,6 +434,72 @@ export function cracks(col, k = 5) {
     fragmentShader: NOISE + 'uniform vec3 C;uniform float op,gr,time;varying vec2 u;void main(){float r=length(u);vec3 q=vec3(u*9.,3.);float n=vn(q+fbm(q*2.)*1.1),l=smoothstep(.022,.0,abs(n-.5))+.1*smoothstep(.1,.0,abs(n-.5));float g=.7+.3*sin(time*3.+n*20.);gl_FragColor=vec4(C*l*g,smoothstep(gr,gr*.55,r)*op);}' });
 }
 
+/* ───── 얼음 ───── */
+/** 얼음 뒤에 보일 장면. render 가 얼음을 뺀 화면을 여기에 담아 두면 얼음이 그것을 꺾어서 비춘다 */
+const behind = { value: null }, scr = { value: new T.Vector2(1, 1) }; let iceT = -99;
+/** 투명한 얼음 재질. 뒤가 꺾여 비치고, 두꺼운 곳은 청록으로 짙어지고, 안에 금과 공기 방울이 떠 있다. slab 은 바닥판 */
+export function iceM(o = {}) {
+  const m = new T.ShaderMaterial({ transparent: !!o.slab, depthWrite: !o.slab, side: o.slab ? T.DoubleSide : T.FrontSide, polygonOffset: !!o.slab, polygonOffsetFactor: -4, defines: o.slab ? { SLAB: 1 } : {}, uniforms: { behind, scr, t: { value: skyT }, S: { value: SUN }, op: { value: 1 }, thick: { value: o.thick ?? 1 }, milk: { value: o.milk ?? .5 }, bend: { value: o.bend ?? 1 }, ds: { value: o.ds ?? 1 } },
+    vertexShader: `attribute float h;varying vec3 vP,vW,vN,vO,vB;varying float vH;void main(){vec4 p=vec4(position,1.);vec3 n=normal;mat4 M=modelMatrix;
+#ifdef USE_INSTANCING
+ M=modelMatrix*instanceMatrix;
+#endif
+ vec4 w=M*p;vW=w.xyz;vN=mat3(M)*n;vP=position*vec3(length(M[0].xyz),length(M[1].xyz),length(M[2].xyz));vO=normalize(transpose(mat3(M))*(w.xyz-cameraPosition));
+#ifdef SLAB
+ vB=vec3(1.);vH=0.;vP=w.xyz;vO=normalize(w.xyz-cameraPosition);
+#else
+ vB=color;vH=h;
+#endif
+ gl_Position=projectionMatrix*viewMatrix*w;}`,
+    fragmentShader: NOISE + `uniform sampler2D behind,t;uniform vec2 scr;uniform vec3 S;uniform float op,thick,milk,bend,ds;varying vec3 vP,vW,vN,vO,vB;varying float vH;
+vec3 env(vec3 n,float l){return textureLod(t,vec2(atan(n.z,n.x)/6.2831853+.5,asin(clamp(n.y,-1.,1.))/3.14159265+.5),l).rgb;}
+void main(){
+ vec3 N=normalize(vN),I=normalize(vW-cameraPosition);if(dot(N,I)>0.)N=-N;float nv=clamp(-dot(N,I),0.,1.),dist=length(vW-cameraPosition);
+ vec3 Q=vP*ds,O=normalize(vO);
+ // 안쪽: 시선을 따라 세 겹을 들여다본다. 금은 날카롭고, 뿌연 기운은 결을 따라 흐르고, 방울은 점으로 뜬다
+ float crack=0.,haze=0.,bub=0.;for(int i=0;i<3;i++){float d=.06+float(i)*.15;vec3 p=Q+O*d;vec3 w=p*vec3(3.1,1.5,3.1)+float(i)*17.;float n=vn(w+vn(w*2.3)*.7);crack+=smoothstep(.03,0.,abs(n-.5))*(1.-float(i)*.26)*smoothstep(.35,.7,vn(p*1.7+9.));haze+=vn(p*vec3(5.,.9,5.)+4.)*.33;vec3 c=p*13.,ci=floor(c),cf=fract(c)-.5;float r=h31(ci+float(i)*3.);bub+=step(.86,r)*smoothstep(.02+.2*fract(r*31.),.0,length(cf)-.02)*.8;}
+ vec3 n2=normalize(N+(vec3(vn(Q*4.),vn(Q*4.+31.),vn(Q*4.+57.))-.5)*.35);
+#ifdef SLAB
+ // 바닥판: 물결이 아니라 곧게 갈라진 판. 깊이가 다른 금 두 겹과 금마다 번진 흰 서리
+ vec2 fl=vW.xz+O.xz*.12;float c1=cell(vW.xz*.34,64.),c2=cell(fl*.95+7.,64.);crack=smoothstep(.03,.004,c1)*1.7+smoothstep(.035,.0,c2)*.7*smoothstep(.35,.65,vn(vec3(vW.xz*.4,3.)));haze=.42+.35*smoothstep(.22,0.,c1)+.3*(fbm(vec3(vW.xz*.6,8.))-.5);n2=normalize(N+(vec3(vn(vec3(floor(vW.xz*1.3),2.)),0.,vn(vec3(floor(vW.xz*1.3),6.)))-.5)*vec3(.02,0.,.02));
+ float th=.75*thick,tip=0.,hh=.5;
+#else
+ float hh=vH,tip=smoothstep(.45,1.,hh),th=thick*mix(.35,1.25,nv)*mix(1.25,.18,tip);
+#endif
+ // 뒤쪽 장면을 꺾고, 색마다 조금씩 다르게 꺾는다
+ vec3 vn3=(viewMatrix*vec4(n2,0.)).xyz;vec2 uv=gl_FragCoord.xy/scr,of=-vn3.xy*bend*.2/(1.+dist*.16)*(.5+.5*min(th,1.));of.x*=scr.y/scr.x;float lod=clamp(haze*2.+th*.9,0.,3.);
+ vec3 bg=vec3(textureLod(behind,clamp(uv+of*.94,.002,.998),lod).r,textureLod(behind,clamp(uv+of,.002,.998),lod).g,textureLod(behind,clamp(uv+of*1.07,.002,.998),lod).b);bg=min(bg,vec3(6.));
+ vec3 T=exp(-th*vec3(1.05,.26,.17));
+ float lit=.5+.5*dot(N,S),back=pow(clamp(dot(I,S),0.,1.),3.);
+ vec3 deep=vec3(.015,.15,.21),aqua=vec3(.24,.66,.76),pale=vec3(.68,.94,1.),sc=mix(deep,aqua,lit*lit*.75+.25*hh);sc=mix(sc,pale,tip*.6+back*.4)*(.72+.5*haze);
+ float k=clamp(milk*(.08+1.05*smoothstep(.36,.72,haze))*(1.-.45*tip),0.,.95);
+ vec3 c=bg*T*1.12*(1.-k)+sc*k;
+ c+=vec3(.55,.93,1.)*crack*.3*(.35+lit)+vec3(.8,1.,1.)*bub*.16;
+ vec3 R=reflect(I,n2);float F=.09+.91*pow(1.-nv,3.6);c=mix(c,env(R,1.)*vec3(.9,1.02,1.08)*1.25,min(F,.85));c+=vec3(1.,.95,.86)*(pow(max(dot(R,S),0.),240.)*7.+pow(max(dot(R,S),0.),24.)*.32);
+#ifndef SLAB
+ // 모서리: 가늘고 흰 선과 그 안쪽으로 번지는 빛
+ vec3 fw=fwidth(vB)+1e-5,e3=vB/fw;float e=min(e3.x,min(e3.y,e3.z)),eb=min(vB.x,min(vB.y,vB.z)),thin=clamp(14./dist,.25,1.);c+=vec3(.82,.98,1.)*((1.-smoothstep(.3,1.5,e))*.42*thin*smoothstep(.3,.62,vn(Q*2.6+3.))+smoothstep(.1,0.,eb)*.09)*(.45+.75*lit);
+ // 밑동과 윗면에 앉은 서리
+ float fr=smoothstep(.34,0.,hh+(vn(Q*7.)-.5)*.3)*.7+smoothstep(.55,.95,N.y)*.35*vn(Q*9.);fr*=.55+.6*vn(Q*24.);c=mix(c,vec3(.66,.8,.84)*(.45+.65*lit),clamp(fr,0.,.8));
+#else
+ float fr=smoothstep(.42,.72,fbm(vW*.9))*.72*(.5+.7*vn(vW*16.));c=mix(c,vec3(.62,.8,.85),fr);
+#endif
+ vec3 gc=Q*46.;float gl0=step(.9965,h31(floor(gc)))*smoothstep(.4,.1,length(fract(gc)-.5))*pow(max(vn(Q*11.+I*9.),0.),3.);c+=vec3(1.)*gl0*5.;
+ gl_FragColor=vec4(c,op);}` });
+  m.vertexColors = !o.slab; return m;
+}
+/** 얼음은 다른 것이 모두 그려진 다음에 따로 그린다 */
+export const icy = m => { m.layers.set(1); iceT = time.value; return m; };
+/** 엘사의 눈꽃: 바닥에 여섯 갈래로 자라나는 서리. gr 0~1 */
+export function snowflake(k = 1.6) {
+  return new T.ShaderMaterial({ transparent: true, depthWrite: false, blending: T.AdditiveBlending, polygonOffset: true, polygonOffsetFactor: -6, uniforms: { op: { value: 1 }, gr: { value: 1 }, k: { value: k } },
+    vertexShader: 'varying vec2 u;void main(){u=(uv-.5)*2.;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+    fragmentShader: NOISE + `uniform float op,gr,k;varying vec2 u;float L(vec2 p,vec2 a,vec2 b,float w){vec2 q=b-a;float h=clamp(dot(p-a,q)/dot(q,q),0.,1.);float d=length(p-a-q*h);return smoothstep(w,w*.3,d)+.22*smoothstep(w*5.,0.,d);}
+void main(){vec2 q=u+(vec2(vn(vec3(u*7.,1.)),vn(vec3(u*7.,5.)))-.5)*.02;float r=length(q),a=atan(q.y,q.x);a=abs(mod(a+.5236,1.0472)-.5236);vec2 p=vec2(cos(a),sin(a))*r;float s=L(p,vec2(0),vec2(.93,0),.006);
+ for(int i=0;i<6;i++){float x=.16+float(i)*.125,l=.26*sin(3.14159*(x*.8+.16))*(i==1||i==4?1.25:.8);vec2 b=vec2(x,0.),e=b+vec2(.5,.866)*l;s+=L(p,b,e,.0045);vec2 m=mix(b,e,.55);s+=.7*L(p,m,m+vec2(l*.34,0.),.0035)+.7*L(p,m,m+vec2(-.5,.866)*l*.24,.0035);}
+ s+=.6*L(p,vec2(.3,0.),vec2(.26,.15),.004);float f=smoothstep(.45,.75,fbm(vec3(u*12.,2.)))*.1*smoothstep(1.,.3,r);float g=smoothstep(gr*1.05,gr*.9,r);gl_FragColor=vec4(vec3(.42,.86,1.)*k*(min(s,1.1)*.55+f)*(.6+.5*h21(floor(u*90.))),g*op*smoothstep(1.,.9,r));}` });
+}
+
 /* ───── 마법사 ───── */
 export function crystal(k, s = .13) { const m = pbr(EC[k], { rough: .08, em: EC[k], ei: 2.6, rim: '#ffffff', rk: 1.2 }); m.flatShading = true; const o = new T.Mesh(new T.OctahedronGeometry(s, 0), m); o.scale.y = 1.6; return o; }
 export function staff(k) {
@@ -446,7 +512,7 @@ export function staff(k) {
 
 /* ───── 후처리: 10 입체 안개, 11 발광 번짐, 12 ACES ───── */
 export const Q = { level: 2 }, lens = { fov: 60 }, mood = new T.Vector3(1, 1, 1);
-let W = 1, H = 1, rt, rf, rb, rr;
+let W = 1, H = 1, rt, rf, rb, rr, rc; const cpQ = pass('uniform sampler2D a;void main(){gl_FragColor=vec4(texture2D(a,vUv).rgb,1.);}', { a: { value: null } });
 const bloom = new UnrealBloomPass(new T.Vector2(256, 256), .34, .5, 1.3);
 const fogQ = pass(`
 #include <packing>
@@ -469,10 +535,11 @@ void main(){vec2 q=vUv-.5;float vg=1.-dot(q,q)*.75;vec3 c=T(vUv),n=T(vUv+vec2(0,
 export function resize() {
   // 화면이 가진 점 수에 맞춰 그리되, 큰 화면은 총 점 수로 묶고 느린 기기도 일정 아래로는 흐려지지 않게 한다
   const l = Q.level, d = devicePixelRatio || 1, fit = Math.sqrt([1.3e6, 2.6e6, 5.2e6][l] / (innerWidth * innerHeight)), pr = Q.pix ? Math.min(1, 288 / Math.min(innerWidth * .62, innerHeight)) : Math.max(Math.min(d, [1.5, 2, 2.5][l], fit) * (Q.scale || 1), Math.min(.75, d)); W = Math.max(2, Math.round(innerWidth * pr)); H = Math.max(2, Math.round(innerHeight * pr));
-  gl.setPixelRatio(1); gl.setSize(W, H, false); [rt, rf, rb, rr].forEach(r => { r?.depthTexture?.dispose(); r?.dispose(); });
+  gl.setPixelRatio(1); gl.setSize(W, H, false); [rt, rf, rb, rr, rc].forEach(r => { r?.depthTexture?.dispose(); r?.dispose(); });
   const O = { type: T.HalfFloatType, depthBuffer: false };
   rt = new T.WebGLRenderTarget(W, H, { type: T.HalfFloatType, samples: [0, 2, 4][l], depthTexture: new T.DepthTexture(W, H, T.UnsignedIntType) });
   rf = new T.WebGLRenderTarget(W >> (l ? 1 : 2), H >> (l ? 1 : 2), O); rb = new T.WebGLRenderTarget(W, H, O); rr = new T.WebGLRenderTarget(W >> 1, H >> 1, { type: T.HalfFloatType });
+  rc = new T.WebGLRenderTarget(W >> 1, H >> 1, { ...O, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); behind.value = rc.texture; scr.value.set(W, H);
   bloom.setSize(W >> (l < 2), H >> (l < 2)); refl.t.value = rr.texture; refl.on.value = l === 2 ? 1 : 0; pts.material.uniforms.h.value = H * .9;
   cam.aspect = innerWidth / innerHeight; cam.fov = clamp(2 * Math.atan(Math.tan(50 * Math.PI / 180) / cam.aspect) * 180 / Math.PI, 60, 88); cam.updateProjectionMatrix(); lens.fov = cam.fov;
   const s = [1024, 2048, 2048][l]; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.setScalar(s); sun.shadow.map?.dispose(); sun.shadow.map = null; }
@@ -489,6 +556,7 @@ export function render(dt, view, own) {
     gl.setRenderTarget(rr); gl.clear(); gl.render(scene, mc); refl.t.value = rr.texture; floor.visible = under.visible = true; if (view) view.visible = vv; if (own) own.visible = ov;
   }
   gl.setRenderTarget(rt); gl.clear(); gl.render(scene, cam);
+  if (time.value - iceT < 12 && time.value >= iceT) { cpQ.material.uniforms.a.value = rt.texture; gl.setRenderTarget(rc); cpQ.render(gl); gl.setRenderTarget(rt); gl.autoClear = false; cam.layers.set(1); gl.render(scene, cam); cam.layers.set(0); gl.autoClear = true; }
   const f = fogQ.material.uniforms; f.dT.value = rt.depthTexture; f.sT.value = sun.shadow.map.texture; cam.getWorldPosition(f.C.value); f.iVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
   gl.setRenderTarget(rf); fogQ.render(gl);
   const m = mixQ.material.uniforms; m.a.value = rt.texture; m.f.value = rf.texture; m.px.value.set(.5 / rf.width, .5 / rf.height); gl.setRenderTarget(rb); mixQ.render(gl);
