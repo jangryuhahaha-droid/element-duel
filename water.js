@@ -1,5 +1,5 @@
 // 물: 물줄기, 물채찍, 물 감옥, 물길의 모양. 색과 흐름은 gfx.js 의 fluid 재질이 정한다. (얼음은 ice.js 에 따로 있다)
-import { T, V, clamp, fluid, scene, time } from './gfx.js';
+import { T, V, clamp, fluid   } from './gfx.js';
 const keep = o => (o.keep = true, o), UP = V(0, 1, 0), Z = V(0, 0, 1);
 
 /* 물줄기 통: 앞(z=0)이 뭉툭하고 뒤로 갈수록 가늘다. uv.y 는 앞 0, 뒤 1 */

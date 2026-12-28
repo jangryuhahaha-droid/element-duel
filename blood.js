@@ -3,7 +3,7 @@ import { curl, join, dome } from './shape.js';
 import { NOISE, time } from './gfx.js';
 import { gore } from './gore.js';
 import { rope as cord } from './water.js';
-const C = '#d0142c', HOT = '#ff3348', DEEP = '#6e0514';
+const C = '#d0142c', HOT = '#ff3348';
 export default {
   el: { n: 'Blood', c: '#ff5b69', hp: 425, spd: 6.7, beats: 'ice', about: 'Heavy, brutal hits. The lower its own health gets, the harder it strikes. Strong against Ice.', sk: [
     ['Crimson Combo', 'Two blades of blood, then a crossed cut', 2.4],
@@ -17,7 +17,7 @@ export default {
   spec: { blood: { v: 62, d: 13.6, r: .44, mag: .5, big: 1.8, push: 5 }, needle: { v: 150, d: 42, r: .3, push: 8 }, drop: { v: 40, d: 6, r: .32, push: 1.5 }, slug: { v: 78, d: 2.7, r: .36, push: 1.2, mag: .4 } },
   combo: { g: .48, w: [.13, .13, .22] },
   make(G) {
-    const { T, V, S, rnd, clamp, TAU, UP, RAD, scene, EC, part, burst, addFx, light, glowM, keep, free, ringFx, warn, danger, ground, addShot, blast, chip, covering, white, shakeAt, setMood, march, sees, floorAt, solid, eye, dirOf, flat, other, hurt, knock, wrap, N_, sfx, duck, ui, castPose, SEAL, shots, isMe, SPEC, SHOT, EL, Q, cam, aimOf } = G;
+    const { T, V, S, rnd, clamp, TAU, UP, RAD, scene, part, burst, addFx, light, keep, ringFx, danger, ground, addShot, chip, covering, white, shakeAt, setMood, floorAt, solid, eye, dirOf, flat, other, hurt, knock, N_, sfx, duck, ui, castPose, SEAL, shots, isMe, SPEC, EL, Q, aimOf } = G;
     const { gob, jet, spill, wall, wet, tide } = gore({ addFx, floorAt, solid }), orb = keep(new T.SphereGeometry(1, 30, 22));
     const blobM = wet('blob', { amp: .42, f: 1.7, sp: 1.6, bump: .02 }), bladeM = wet('skin', { amp: .16, f: 4, sp: 3, two: 1, bump: .03 }), scyM = wet('skin', { amp: .0001, f: 1.3, sp: 2.6, bump: .1 }), cordM = wet('skin', { amp: .02, f: 3, sp: 2, two: 1 }), noneM = keep(new T.MeshBasicMaterial({ visible: false }));
     const RED = '#6a0713', dirV = V();
@@ -26,7 +26,7 @@ export default {
     /** 부딪힌 자리에서 이는 고운 핏방울. 연기처럼 뿌옇게 남지 않는다 */
     const mist = (p, n, s = 1) => { for (let i = 0; i < n * 2; i++) { const a = rnd(TAU), v = rnd(.5, 3.2) * s ** .5; part(p.x, p.y, p.z, Math.cos(a) * v, rnd(-.3, 2.4) * s ** .5, Math.sin(a) * v, RED, rnd(.02, .05), rnd(.25, .5), { k: 1, a: .9, g: 7, d: 2.4, drop: 1 }); } };
     const splat = (p, s, v) => { drops(p, 26 * s * N_(), 7 * s ** .5, .15 * s ** .5); mist(p, Math.round(6 * s), s); light(p, C, 14 * s); const y = floorAt(p.x, p.z, p.y, 0); if (p.y - y < 2) spill(p, .42 * s ** .6, .5 + .3 * s, null, y); if (p.y - y > .3) wall(p, .75 * s ** .6); };
-    const mid = f => V(f.pos.x, f.pos.y + 1.05, f.pos.z), palm = f => f.model.d ? f.model.hand[0].clone().lerp(f.model.hand[1], .5) : eye(f), hand = (f, i) => f.model.d ? f.model.hand[i].clone() : eye(f);
+    const mid = f => V(f.pos.x, f.pos.y + 1.05, f.pos.z), palm = f => f.model.d ? f.model.hand[0].clone().lerp(f.model.hand[1], .5) : eye(f);
     /** 몸에서 피가 끓어오른다. 보이기만 하고 체력은 깎이지 않는다 */
     const seethe = f => { const p = mid(f); for (let n = 0; n < 7; n++) { const a = rnd(TAU); gob(V(p.x + Math.cos(a) * .35, p.y + rnd(-.6, .4), p.z + Math.sin(a) * .35), V(Math.cos(a) * .8, rnd(1.2, 3), Math.sin(a) * .8), rnd(.012, .03), { l: rnd(.05, .2), g: 9 }); } sfx('heart', f.pos, { v: isMe(f) ? .8 : .5 }); };
 

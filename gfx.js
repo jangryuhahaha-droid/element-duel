@@ -14,9 +14,14 @@ const HDR = (c, k = 1) => new T.Color(c).multiplyScalar(k);
 export const gl = new T.WebGLRenderer({ canvas: document.getElementById('view'), antialias: false, powerPreference: 'high-performance' });
 gl.shadowMap.enabled = true; gl.shadowMap.type = T.PCFSoftShadowMap; gl.shadowMap.autoUpdate = false;
 gl.toneMapping = T.NoToneMapping; gl.outputColorSpace = T.LinearSRGBColorSpace; // 톤 매핑과 sRGB 변환은 마지막 패스에서 한다
+/* 빛 계산 줄이기: 불빛이 닿지 않는 곳에서는 그 불빛의 계산을, 해를 등진 면에서는 그림자 읽기를 건너뛴다. 어차피 0 이라 보이는 것은 같다 */
+{ const k = 'lights_fragment_begin', c = T.ShaderChunk[k], i = c.indexOf('RE_Direct( directLight'), sun1 = 'directLight.visible && receiveShadow ) ? getShadow( directionalShadowMap'; if (i < 0 || !c.includes(sun1)) console.error('lights');
+  T.ShaderChunk[k] = (c.slice(0, i) + 'if ( directLight.visible ) ' + c.slice(i)).replace(sun1, 'directLight.visible && receiveShadow && dot( geometryNormal, directLight.direction ) > 0.0 ) ? getShadow( directionalShadowMap'); }
 export const scene = new T.Scene(), cam = new T.PerspectiveCamera(75, 1, .05, 600);
 scene.add(cam);
 export const time = { value: 0 };
+/** 불투명한 것을 그리는 차례. 앞을 가리는 것부터 그리면 가려진 벽과 하늘의 무거운 계산을 건너뛴다. 나머지는 0 */
+const ORDER = { floor: 1, ruin: 2, leaf: 3, field: 4, wall: 5, sky: 6 };
 export const SUN = V(-.6, .54, -.65).normalize();
 const SUNC = new T.Color('#ffd6a0'); // 구름 사이로 드는 따뜻한 햇빛
 
@@ -69,7 +74,7 @@ const sky = new T.Mesh(new T.SphereGeometry(450, 48, 32), new T.ShaderMaterial({
   vertexShader: 'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
   fragmentShader: 'uniform sampler2D t;varying vec3 d;void main(){vec3 n=normalize(d);gl_FragColor=vec4(textureLod(t,vec2(atan(n.z,n.x)/6.2831853+.5,asin(n.y)/3.14159265+.5),0.).rgb,1.);}', glslVersion: null }));
 { const s = new T.Scene(); s.add(sky); const p = new T.PMREMGenerator(gl); scene.environment = p.fromScene(s, .02, 1, 900).texture; p.dispose(); }
-sky.renderOrder = -1; scene.add(sky);
+sky.renderOrder = ORDER.sky; scene.add(sky);
 
 /* ───── 5. 부드러운 태양 그림자 ───── */
 export const sun = new T.DirectionalLight(SUNC, 4.6);
@@ -99,6 +104,8 @@ if (!SUNLIT.includes('*=gob')) console.error('gobo');
 /* ───── 재질: 2 노멀, 3 거칠기, 4 틈 음영, 6 빛 투과, 9 가장자리 빛 ───── */
 /** 사람에게만 닿는 앞쪽 빛의 세기. 어두운 곳에서도 얼굴과 옷이 보인다 */
 export const keyL = { value: 1 };
+/** 웅덩이에 비치는 장면을 그릴 때 1. 멀고 일렁이는 벽은 무늬를 간단히 그린다 */
+const lite = { value: 0 };
 export const refl = { t: { value: null }, m: { value: new T.Matrix4() }, on: { value: 0 } };
 const CAUS = `float caustic(vec2 u,float t){vec2 p=mod(u*6.2831853,6.2831853)-250.,i=p;float c=1.;for(int n=0;n<4;n++){float q=t*(1.-3.5/float(n+1));i=p+vec2(cos(q-i.x)+sin(q+i.y),sin(q-i.y)+cos(q+i.x));c+=1./length(vec2(p.x/(sin(i.x+q)/.005),p.y/(cos(i.y+q)/.005)));}c/=4.;c=1.17-pow(c,1.4);return pow(abs(c),8.);}`;
 export function pbr(c, o = {}) {
@@ -107,7 +114,7 @@ export function pbr(c, o = {}) {
   const def = Object.keys(D).filter(k => D[k]).map(k => '#define ' + k + '\n').join('');
   m.customProgramCacheKey = () => def;
   m.onBeforeCompile = s => {
-    Object.assign(s.uniforms, { tN: { value: o.cloth ? clN : stN }, tA: { value: o.cloth ? clA : stA }, ts: { value: o.scale ?? .22 }, sssC: { value: HDR(o.sss || '#000', o.sk ?? 1) }, rimC: { value: HDR(o.rim || '#000', (o.rk ?? 1) * 1.15) }, time, nk: { value: o.nk ?? 1 }, farT: farS.t, farM: farS.m, farP: farS.px }); if (o.card) Object.assign(s.uniforms, { cdT: { value: o.card }, cdS: { value: new T.Vector2(o.card.image.width, o.card.image.height) } });
+    Object.assign(s.uniforms, { tN: { value: o.cloth ? clN : stN }, tA: { value: o.cloth ? clA : stA }, ts: { value: o.scale ?? .22 }, sssC: { value: HDR(o.sss || '#000', o.sk ?? 1) }, rimC: { value: HDR(o.rim || '#000', (o.rk ?? 1) * 1.15) }, time, lite, nk: { value: o.nk ?? 1 }, farT: farS.t, farM: farS.m, farP: farS.px }); if (o.card) Object.assign(s.uniforms, { cdT: { value: o.card }, cdS: { value: new T.Vector2(o.card.image.width, o.card.image.height) } });
     s.vertexShader = def + s.vertexShader.replace('#include <common>', `#include <common>
 varying vec3 vWP,vWN;uniform float time;
 #ifdef WALL
@@ -143,7 +150,7 @@ varying vec3 vWP,vWN;uniform sampler2D tN,tA;uniform float ts,time,nk;uniform ve
 #ifndef LOCAL
 ${GOBO}${FARL}#endif
 #ifdef WALL
-varying vec3 vT;
+varying vec3 vT;uniform float lite;
 #endif
 #ifdef CARD
 varying vec2 vCU;uniform sampler2D cdT;uniform vec2 cdS;
@@ -179,7 +186,7 @@ float hl1(float x,float s){float i=floor(x),f=fract(x);f=f*f*(3.-2.*f);return mi
  wn=normalize(wn+(vec3(0,nx.y-.5,nx.x-.5)*bw.x+vec3(ny.x-.5,0,ny.y-.5)*bw.y+vec3(nz.x-.5,nz.y-.5,0)*bw.z)*2.*nk+(bw.y>.5?vec3(dt.x-.5,0,dt.y-.5):bw.x>.5?vec3(0,dt.y-.5,dt.x-.5):vec3(dt.x-.5,dt.y-.5,0))*nr*.8*nk);
 #ifdef WALL
  // 매끈한 콘크리트: 넓은 판 이음매 몇 줄, 위에서 길게 흘러내린 검은 물때, 이끼 낀 자리, 담쟁이 뒤의 그늘
- {float u=vT.y,y=vWP.y,vt=1.-smoothstep(.4,.8,abs(wn.y)),row=floor(y/8.7+hh1(vec2(floor(u/61.),2.))),jy=abs(fract(y/8.7+hh1(vec2(floor(u/61.),2.)))-.5)*8.7,jt=4.35-jy+(ta.g-.6)*.25;
+ if(lite>.5)diffuseColor.rgb*=vec3(.36,.35,.31)*mix(.3,1.,smoothstep(-2.,17.,vWP.y));else{float u=vT.y,y=vWP.y,vt=1.-smoothstep(.4,.8,abs(wn.y)),row=floor(y/8.7+hh1(vec2(floor(u/61.),2.))),jy=abs(fract(y/8.7+hh1(vec2(floor(u/61.),2.)))-.5)*8.7,jt=4.35-jy+(ta.g-.6)*.25;
   diffuseColor.rgb*=mix(1.,mix(.5,1.,smoothstep(.02,.13,jt))*(1.-.22*smoothstep(1.6,.1,jt)*step(jy,4.35)),vt);
   float g1=texture2D(tA,vec2(u*.021,y*.019+.3)).g,g2=texture2D(tA,vec2(u*.11+.2,y*.09)).g;diffuseColor.rgb*=.72+.55*g1+.18*(g2-.6);
   float s1=texture2D(tA,vec2(u*.083,y*.0035+.2)).g,s2=texture2D(tA,vec2(u*.31,y*.009)).g,s3=texture2D(tA,vec2(u*.93,y*.02)).g,sl=smoothstep(26.,0.,vT.x+s1*9.-4.);
@@ -260,7 +267,7 @@ export function rough(g, amp, freq, seed = 0, fn) {
   }
   g.computeVertexNormals(); return g;
 }
-const statics = [];
+const statics = [], still = []; let stale = true;
 const _m = new T.Matrix4(), _q = new T.Quaternion(), _e = new T.Euler();
 function lay(g, x, y, z, ry = 0, col = '#a9a6a2', rx = 0, rz = 0) {
   g.applyMatrix4(_m.compose(V(x, y, z), _q.setFromEuler(_e.set(rx, ry, rz)), V(1, 1, 1)));
@@ -285,9 +292,9 @@ const stoneM = pbr('#ffffff', { vc: 1, tex: 1, gnd: 1, moss: 1, age: 1, rough: 1
 /** 닳는 지형지물. 맞은 자리가 파이고(D), 닳은 정도 w 에 따라 가늘어지다 무너진다. 같은 타격이 순서만 바뀌어 와도 결과가 같다 */
 class Cover {
   constructor(c, g, hp, extra = []) {
-    Object.assign(this, { c, hp, extra, w: 0, stage: 0, c0: { ...c }, tall: !c.box }); this.m = add(g, stoneM); const n = g.attributes.position.count; this.P = g.attributes.position.array.slice(); this.C = g.attributes.color.array.slice(); this.D = new Float32Array(n);
+    Object.assign(this, { c, hp, extra, w: 0, stage: 0, c0: { ...c }, tall: !c.box }); this.m = add(g, stoneM); still.push(this.m, ...extra); const n = g.attributes.position.count; this.P = g.attributes.position.array.slice(); this.C = g.attributes.color.array.slice(); this.D = new Float32Array(n);
     this.N = Float32Array.from({ length: n }, (_, i) => n3(this.P[i * 3] * 1.7, this.P[i * 3 + 1] * 1.7, this.P[i * 3 + 2] * 1.7)); this.J = Float32Array.from({ length: n }, (_, i) => n3(this.P[i * 3] * 2.6, 7, this.P[i * 3 + 2] * 2.6) - .5);
-    const r = []; for (let i = 0; i < 22; i++) { const a = rnd(TAU), d = (c.r || c.hx) * rnd(.75, 1.75), s = rnd(.09, .36); r.push(lay(boulder(s, i * 3, 1), c.x + Math.sin(a) * d, s * .45, c.z + Math.cos(a) * d, rnd(TAU))); } this.rub = add(mergeGeometries(r), stoneM); this.rub.visible = false; covers.push(this);
+    const r = []; for (let i = 0; i < 22; i++) { const a = rnd(TAU), d = (c.r || c.hx) * rnd(.75, 1.75), s = rnd(.09, .36); r.push(lay(boulder(s, i * 3, 1), c.x + Math.sin(a) * d, s * .45, c.z + Math.cos(a) * d, rnd(TAU))); } this.rub = add(mergeGeometries(r), stoneM); this.rub.visible = false; still.push(this.rub); covers.push(this);
   }
   /** p 자리를 d 만큼 때린다. 새로 무너졌으면 true */
   hit(p, d) {
@@ -298,7 +305,7 @@ class Cover {
   shape() {
     const { c, c0, P, D, N, J, C, w, stage, tall } = this, g = this.m.geometry, p = g.attributes.position, col = g.attributes.color, cut = stage === 2 ? .3 : stage === 1 ? 2.6 : 99, jag = stage === 2 ? .5 : 1.3;
     for (let i = 0; i < D.length; i++) { const a = i * 3, x = P[a] - c.x, z = P[a + 2] - c.z, l = Math.hypot(x, z) || 1, e = D[i] + w * .34 * Math.max(0, N[i] * 1.6 - .35), k = 1 - Math.min(e / l, .5); let y = P[a + 1]; if (!tall) y -= Math.min(y * .55, e * .8 * (y > .9)); if (y > cut) y = Math.min(y, cut + J[i] * jag); p.setXYZ(i, c.x + x * k, y, c.z + z * k); const f = Math.min(.75, e * 4.5); for (let q = 0; q < 3; q++) col.array[a + q] = C[a + q] + (FRESH.toArray()[q] - C[a + q]) * f; }
-    p.needsUpdate = col.needsUpdate = true; g.computeVertexNormals(); this.rub.visible = stage > 0; for (const o of this.extra) o.visible = !stage;
+    stale = true; p.needsUpdate = col.needsUpdate = true; g.computeVertexNormals(); this.rub.visible = stage > 0; for (const o of this.extra) o.visible = !stage;
     if (tall) { c.r = c0.r * (1 - .16 * w); c.top = [c0.top, 2.7, .4][stage]; } else { c.hx = c0.hx * (1 - .25 * w); c.hz = c0.hz * (1 - .25 * w); c.top = stage ? .38 : c0.top * (1 - .3 * w); }
   }
   reset() { if (!this.w) return; this.w = this.stage = 0; this.D.fill(0); this.shape(); }
@@ -338,6 +345,8 @@ const KEYS = ['fire', 'water', 'wind', 'earth'];
 const add = (g, m, x = 0, y = 0, z = 0, p = scene, sh = true) => { const o = new T.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = sh; p.add(o); return o; };
 export const mesh = add;
 export { mergeGeometries };
+/** 웅덩이가 있는 바닥 칸(한 변 WET)의 왼쪽 위 자리 */
+const wet = [], WET = 50 / 64;
 let floor, under; const ringC = [], lintels = [];
 {
   const circ = (x, z, r, top) => cols.push({ x, z, r, top });
@@ -366,7 +375,7 @@ let floor, under; const ringC = [], lintels = [];
     const c = i % 3 ? null : cols[i % cols.length], a = rnd(TAU), d = c ? (c.r || Math.max(c.hx, c.hz)) + rnd(.1, .5) : rnd(21.5, 23.2), s = .06 + Math.random() ** 3 * .34;
     put(boulder(s, i, 1), (c ? c.x : 0) + Math.sin(a) * d, s * .3, (c ? c.z : 0) + Math.cos(a) * d, rnd(TAU));
   }
-  add(mergeGeometries(statics), stoneM);
+  still.push(add(mergeGeometries(statics), stoneM));
   statics.length = 0;
 
   // 바닥: 돌 포장, 원소 문양, 장애물 주변 음영, 웅덩이를 한 장에 굽는다
@@ -397,6 +406,8 @@ float pud(vec2 p){float n=tfbm(p*.17+40.3,999.);return smoothstep(.565,.6,n)*smo
  float q=atan(p.y,p.x)/6.2831853;q=fract(q)*4.;vec3 e=E[int(q)];float g=smoothstep(.02,.04,fract(q))*smoothstep(.98,.96,fract(q));
  float ln=smoothstep(.16,.12,abs(r-15.5))+smoothstep(.05,.03,abs(r-16.05))+smoothstep(.09,.06,abs(r-5.6));a*=1.-.45*clamp(ln,0.,1.)*g*tfbm(p*2.,999.);
  gl_FragColor=vec4(a*o,pud(p));}`, { ...u, E: { value: KEYS.map(k => new T.Color(EC[k])) } }, T.UnsignedByteType, true, T.ClampToEdgeWrapping);
+  { const n = 64, rt = new T.WebGLRenderTarget(n, n, { depthBuffer: false }), q = pass(FL + 'void main(){vec2 p=(vUv-.5)*50.;float w=0.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++)w=max(w,pud(p+vec2(x,y)*.4));gl_FragColor=vec4(w);}', u), px = new Uint8Array(n * n * 4); gl.setRenderTarget(rt); q.render(gl); gl.readRenderTargetPixels(rt, 0, 0, n, n, px); gl.setRenderTarget(null); q.dispose(); rt.dispose();
+    for (let i = 0; i < n * n; i++) if (px[i * 4]) wet.push([((i % n) / n - .5) * 50, (Math.floor(i / n) / n - .5) * 50]); }
   const fm = new T.MeshStandardMaterial({ roughness: 1 });
   fm.onBeforeCompile = s => { // 7 평면 반사, 8 물결 빛무늬
     Object.assign(s.uniforms, { fA: { value: flA }, fN: { value: flN }, tN: { value: stN }, tA: { value: stA }, time, rT: refl.t, rM: refl.m, rO: refl.on, farT: farS.t, farM: farS.m, farP: farS.px });
@@ -410,7 +421,7 @@ float pud(vec2 p){float n=tfbm(p*.17+40.3,999.);return smoothstep(.565,.6,n)*smo
       .replace('#include <aomap_fragment>', `float ao=mix(fn.w*dn.w,1.,wet);reflectedLight.indirectDiffuse*=ao;reflectedLight.directDiffuse*=1.+cs*1.6;
  if(wet>.01&&rO>.5){vec3 rv=texture2D(rT,vR.xy/vR.w+rp).rgb;float F=.04+.96*pow(1.-saturate(dot(normal,normalize(vViewPosition))),4.);reflectedLight.indirectSpecular=mix(reflectedLight.indirectSpecular,rv*F,wet);}`);
   };
-  floor = add(new T.CircleGeometry(24.8, 96).rotateX(-Math.PI / 2), fm); floor.castShadow = false;
+  floor = add(new T.CircleGeometry(24.8, 96).rotateX(-Math.PI / 2), fm); floor.castShadow = false; floor.renderOrder = ORDER.floor;
 
   // 둘레: 미로 벽과 무너진 성채
   under = new T.Group(); scene.add(under);
@@ -434,6 +445,8 @@ const clumpT = bake(1024, 1024, VINE, { G: { value: new T.Vector2(15, 15) }, han
 export const world = buildWorld({ scene, under, pbr, SUN, boulder, rough, low: LOW });
 bakeShade(gl, scene, [world.shade, world.ruins, world.rubble], SUN, farS, LOW ? 1024 : 2048);
 export const decor = dress({ covers, clumpT, strandT, world, under, scene, pbr, time, SUN, NOISE, cols, ring: ringC, lintels, low: LOW });
+still.push(...decor.ivy.children); world.walls.renderOrder = ORDER.wall; world.ruins.renderOrder = world.rubble.renderOrder = ORDER.ruin; world.field.renderOrder = ORDER.field;
+for (const g of [decor.clump, decor.moss, decor.strand]) for (const m of g.children) m.renderOrder = ORDER.leaf;
 
 /* ───── 입자 ───── */
 const PN = 3000, P = { p: new Float32Array(PN * 3), c: new Float32Array(PN * 4), s: new Float32Array(PN * 3), v: new Float32Array(PN * 3), a: new Float32Array(PN * 6), i: 0 };
@@ -453,6 +466,7 @@ export function part(x, y, z, vx, vy, vz, col, size, life, o = {}) {
 export function burst(p, col, n, spd, size, life, o = {}) {
   for (let i = 0; i < n; i++) { const a = rnd(TAU), u = rnd(-1, 1), s = Math.sqrt(1 - u * u), v = spd * rnd(.35, 1); part(p.x, p.y, p.z, Math.cos(a) * s * v + (o.vx || 0), (o.up ? Math.abs(u) * 1.4 : u) * v, Math.sin(a) * s * v + (o.vz || 0), col, size * rnd(.6, 1.3), life * rnd(.5, 1), o); }
 }
+export function clearParts() { P.a.fill(0); P.s.fill(0); }
 function stepParts(dt) {
   for (let i = 0; i < PN; i++) {
     const a = i * 6; if (P.a[a] <= 0) continue; const j = i * 3, l = P.a[a] -= dt, k = Math.max(0, l / P.a[a + 1]), f = Math.exp(-P.a[a + 3] * dt);
@@ -464,7 +478,7 @@ function stepParts(dt) {
 }
 /** 흐르는 노이즈로 만든 불길, 바람, 물보라 재질 */
 export function energy(a, b, o = {}) {
-  return new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: o.solid ? T.NormalBlending : T.AdditiveBlending,
+  return new T.ShaderMaterial({ transparent: true, depthWrite: false, side: T.DoubleSide, blending: o.solid ? T.NormalBlending : T.AdditiveBlending, forceSinglePass: !o.solid,
     uniforms: { A: { value: HDR(a, o.k ?? 3) }, B: { value: HDR(b, (o.k ?? 3) * .5) }, time, sp: { value: o.speed ?? 2 }, tw: { value: o.twist ?? 0 }, op: { value: 1 }, sc: { value: new T.Vector2(o.sx ?? 6, o.sy ?? 3) }, cut: { value: o.cut ?? .38 } },
     vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
     fragmentShader: NOISE + 'uniform vec3 A,B;uniform vec2 sc;uniform float time,sp,tw,op,cut;varying vec2 u;void main(){float x=(u.x+u.y*tw+time*tw*.6)*6.2831853;vec3 q=vec3(cos(x)*sc.x*.3,u.y*sc.y-time*sp,sin(x)*sc.x*.3);float n=fbm(q);float e=smoothstep(0.,.12,u.y)*smoothstep(1.,.35,u.y);float a=smoothstep(cut,cut+.22,n*(.55+.6*e))*e;gl_FragColor=vec4(mix(B,A,smoothstep(.4,.75,n)),a*op);}' });
@@ -588,33 +602,32 @@ void main(){vec2 q=u+(vec2(vn(vec3(u*7.,1.)),vn(vec3(u*7.,5.)))-.5)*.02;float r=
  s+=.6*L(p,vec2(.3,0.),vec2(.26,.15),.004);float f=smoothstep(.45,.75,fbm(vec3(u*12.,2.)))*.1*smoothstep(1.,.3,r);float g=smoothstep(gr*1.05,gr*.9,r);gl_FragColor=vec4(vec3(.42,.86,1.)*k*(min(s,1.1)*.55+f)*(.6+.5*h21(floor(u*90.))),g*op*smoothstep(1.,.9,r));}` });
 }
 
-/* ───── 마법사 ───── */
-export function crystal(k, s = .13) { const m = pbr(EC[k], { rough: .08, em: EC[k], ei: 2.6, rim: '#ffffff', rk: 1.2 }); m.flatShading = true; const o = new T.Mesh(new T.OctahedronGeometry(s, 0), m); o.scale.y = 1.6; return o; }
-export function staff(k) {
-  const g = new T.Group(), wood = pbr({ fire: '#3a2018', water: '#5f7884', wind: '#b89a6a', earth: '#5a4128' }[k], { tex: 1, local: 1, scale: 2.2, rough: .85, metal: k === 'water' ? .5 : 0, rim: EC[k], rk: .3 });
-  const pt = []; for (let i = 0; i <= 14; i++) pt.push(V(Math.sin(i * .9) * .018, -1 + i / 14 * 1.75, Math.cos(i * 1.1) * .018));
-  add(new T.TubeGeometry(new T.CatmullRomCurve3(pt), 40, .028, 8), wood, 0, 0, 0, g);
-  for (let i = 0; i < 3; i++) { const a = i / 3 * TAU, c = Math.cos(a), s = Math.sin(a); add(new T.TubeGeometry(new T.CatmullRomCurve3([V(0, .7, 0), V(c * .1, .8, s * .1), V(c * .13, .96, s * .13), V(c * .05, 1.12, s * .05)]), 14, .017, 6), wood, 0, 0, 0, g); }
-  g.gem = crystal(k, .085); g.gem.position.y = .95; g.add(g.gem); return g;
-}
+
+/** 메인보드에 붙은 그래픽이면 중간 화질로 시작한다 */
+function weak() { const c = gl.getContext(), x = c.getExtension('WEBGL_debug_renderer_info'), n = x ? String(c.getParameter(x.UNMASKED_RENDERER_WEBGL)) : ''; return /Intel(?!.*Arc)|Radeon(\(TM\))? (Vega \d+ )?Graphics|Microsoft Basic/i.test(n); }
 
 /* ───── 후처리: 10 입체 안개, 11 발광 번짐, 12 ACES ───── */
 /** 아지랑이 자리: 화면 위치 xy, 크기, 세기. fire.js 가 채운다 */
 export const heat = { value: [0, 1, 2].map(() => new T.Vector4()) };
-export const Q = { level: 2 }, lens = { fov: 60 }, mood = new T.Vector3(1, 1, 1);
+export const Q = { level: weak() ? 1 : 2 }, lens = { fov: 60 }, mood = new T.Vector3(1, 1, 1);
 let W = 1, H = 1, rt, rf, rb, rr, rc; const cpQ = pass('uniform sampler2D a;void main(){gl_FragColor=vec4(texture2D(a,vUv).rgb,1.);}', { a: { value: null } });
 const bloom = new UnrealBloomPass(new T.Vector2(256, 256), .34, .5, 1.3);
+/** 안개용 노이즈. vn 과 gobo 의 격자 값을 그림에 담아 두고 한 번에 읽는다 */
+const fogN = (() => { const n = 32, t = new T.Data3DTexture(Uint8Array.from({ length: n ** 3 }, () => Math.random() * 256), n, n, n); t.format = T.RedFormat; t.wrapS = t.wrapT = t.wrapR = T.RepeatWrapping; t.minFilter = t.magFilter = T.LinearFilter; t.unpackAlignment = 1; t.needsUpdate = true; return t; })();
+const goboT = bake(256, 256, 'void main(){vec2 i=floor(gl_FragCoord.xy);i-=256.*step(128.,i);gl_FragColor=vec4(fract(sin(dot(i,vec2(41.3,289.1)))*4378.5),0.,0.,1.);}', {}, T.HalfFloatType, false);
+const GOBO_T = GOBO.slice(0, GOBO.indexOf('vec2 i=floor')).replace('float gobo', 'float gn(vec2 q){vec2 i=floor(q),f=fract(q);f=f*f*(3.-2.*f);return texture2D(gT,(i+f+.5)/256.).r;}\nfloat gobo') + 'return smoothstep(.36,.6,gn(q)*.68+.32*gn(q*2.7+5.));}\n';
 const fogQ = pass(`
 #include <packing>
+precision highp sampler3D;uniform sampler3D nT;uniform sampler2D gT;float fn(vec3 p){vec3 i=floor(p),f=fract(p);return texture(nT,(i+f*f*(3.-2.*f)+.5)/32.).r;}
 uniform sampler2D dT,sT;uniform mat4 iVP,sM;uniform vec3 C,S,sc;uniform float time;
 float lit(vec3 p){vec4 q=sM*vec4(p,1.);vec3 c=q.xyz/q.w;if(any(lessThan(c.xy,vec2(0.)))||any(greaterThan(c.xy,vec2(1.)))||c.z>1.)return 1.;return step(c.z-.002,unpackRGBAToDepth(texture2D(sT,c.xy)));}
-${GOBO}${FARL}void main(){float z=texture2D(dT,vUv).r;vec4 w=iVP*vec4(vec3(vUv,z)*2.-1.,1.);vec3 p=w.xyz/w.w-C;float D=min(length(p),z>=1.?70.:600.);vec3 d=normalize(p);
+${GOBO_T}${FARL}void main(){float z=texture2D(dT,vUv).r;vec4 w=iVP*vec4(vec3(vUv,z)*2.-1.,1.);vec3 p=w.xyz/w.w-C;float D=min(length(p),z>=1.?70.:600.);vec3 d=normalize(p);
  float ph=max(dot(d,S),0.),j=fract(52.9829189*fract(dot(gl_FragCoord.xy,vec2(.06711056,.00583715))));vec3 L=vec3(0.);float T=1.;
  vec3 hz=mix(vec3(.105,.12,.135),vec3(.4,.35,.27),pow(ph,4.)),su=sc*(.06+.12*pow(ph,2.)+.14*pow(ph,8.));
- float a=0.;for(int i=0;i<12;i++){float b=D*pow((float(i)+1.)/12.,2.2),t=mix(a,b,j);vec3 q=C+d*t;float n=vn(q*.13+vec3(time*.16,0.,time*.09));
+ float a=0.;for(int i=0;i<12;i++){float b=D*pow((float(i)+1.)/12.,2.2),t=mix(a,b,j);vec3 q=C+d*t;float n=fn(q*.13+vec3(time*.16,0.,time*.09));
   float k=.0036+.011*exp(-max(q.y,0.)*.5)*smoothstep(.25,.85,n)*1.6+.035*smoothstep(-7.,-24.,q.y+n*7.);float s=exp(-k*(b-a));
   L+=T*(1.-s)*(hz*.8+su*lit(q)*farOne(q)*mix(.15,1.75,gobo(q,time)));T*=s;a=b;}
- gl_FragColor=vec4(L,T);}`, { farT: farS.t, farM: farS.m, farP: farS.px, dT: { value: null }, sT: { value: null }, iVP: { value: new T.Matrix4() }, sM: { value: sun.shadow.matrix }, C: { value: V() }, S: { value: SUN }, sc: { value: HDR('#ffcf8c', 1.35) }, time });
+ gl_FragColor=vec4(L,T);}`, { nT: { value: fogN }, gT: { value: goboT }, farT: farS.t, farM: farS.m, farP: farS.px, dT: { value: null }, sT: { value: null }, iVP: { value: new T.Matrix4() }, sM: { value: sun.shadow.matrix }, C: { value: V() }, S: { value: SUN }, sc: { value: HDR('#ffcf8c', 1.35) }, time });
 const mixQ = pass('uniform sampler2D a,f;uniform vec2 px;uniform vec4 ht[3];uniform float time;void main(){vec2 z=vec2(0.);float as=px.y/px.x;for(int i=0;i<3;i++){vec4 h=ht[i];if(h.w>.01){vec2 d=(vUv-h.xy-vec2(0.,h.z*.35))*vec2(as,.75);float k=smoothstep(1.,.15,length(d)/max(h.z,.01))*h.w;if(k>0.){vec3 q=vec3(vUv*vec2(as,1.)*7./max(h.z,.12),time*2.);q.y-=time*5.;z+=(vec2(vn(q),vn(q+19.))-.5)*k*min(h.z,.5)*.045;}}}vec4 g=(texture2D(f,vUv+px)+texture2D(f,vUv-px)+texture2D(f,vUv+vec2(px.x,-px.y))+texture2D(f,vUv+vec2(-px.x,px.y)))*.25;gl_FragColor=vec4(min(texture2D(a,vUv+z).rgb,vec3(40.))*g.a+g.rgb,1.);}', { a: { value: null }, f: { value: null }, px: { value: new T.Vector2() }, ht: heat, time });
 const outQ = pass(`uniform sampler2D a;uniform float ex;uniform vec2 px;uniform vec3 md;
 vec3 aces(vec3 c){const mat3 A=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);c=A*(c*ex/.6);c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(B*c,0.,1.);}
@@ -625,10 +638,10 @@ void main(){vec2 q=vUv-.5;float vg=1.-dot(q,q)*.75;vec3 c=T(vUv),n=T(vUv+vec2(0,
  c=mix(c*12.92,1.055*pow(c,vec3(1./2.4))-.055,step(.0031308,c));gl_FragColor=vec4(c+(h21(gl_FragCoord.xy)-.5)/255.,1.);}`, { a: { value: null }, ex: { value: 1.08 }, md: { value: mood }, px: { value: new T.Vector2() } });
 export function resize() {
   // 화면이 가진 점 수에 맞춰 그리되, 큰 화면은 총 점 수로 묶고 느린 기기도 일정 아래로는 흐려지지 않게 한다
-  const l = Q.level, d = devicePixelRatio || 1, fit = Math.sqrt([1.3e6, 2.6e6, 5.2e6][l] / (innerWidth * innerHeight)), pr = Q.pix ? Math.min(1, 288 / Math.min(innerWidth * .62, innerHeight)) : Math.max(Math.min(d, [1.5, 2, 2.5][l], fit) * (Q.scale || 1), Math.min(.75, d)); W = Math.max(2, Math.round(innerWidth * pr)); H = Math.max(2, Math.round(innerHeight * pr));
+  const l = Q.level, d = devicePixelRatio || 1, fit = Math.sqrt([1.3e6, LOW ? 1.9e6 : 2.6e6, 3.7e6][l] / (innerWidth * innerHeight)), pr = Q.pix ? Math.min(1, 288 / Math.min(innerWidth * .62, innerHeight)) : Math.max(Math.min(d, [1.5, 2, 2.5][l], fit) * (Q.scale || 1), Math.min(.75, d)); W = Math.max(2, Math.round(innerWidth * pr)); H = Math.max(2, Math.round(innerHeight * pr));
   gl.setPixelRatio(1); gl.setSize(W, H, false); [rt, rf, rb, rr, rc].forEach(r => { r?.depthTexture?.dispose(); r?.dispose(); });
   const O = { type: T.HalfFloatType, depthBuffer: false };
-  rt = new T.WebGLRenderTarget(W, H, { type: T.HalfFloatType, samples: [0, 2, 4][l], depthTexture: new T.DepthTexture(W, H, T.UnsignedIntType) });
+  rt = new T.WebGLRenderTarget(W, H, { type: T.HalfFloatType, samples: [0, 2, pr > 1.3 ? 2 : 4][l], depthTexture: new T.DepthTexture(W, H, T.UnsignedIntType) });
   rf = new T.WebGLRenderTarget(W >> (l ? 1 : 2), H >> (l ? 1 : 2), O); rb = new T.WebGLRenderTarget(W, H, O); rr = new T.WebGLRenderTarget(W >> 1, H >> 1, { type: T.HalfFloatType });
   rc = new T.WebGLRenderTarget(W >> 1, H >> 1, { ...O, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }); behind.value = rc.texture; scr.value.set(W, H);
   bloom.setSize(W >> (l < 2), H >> (l < 2)); refl.t.value = rr.texture; refl.on.value = l === 2 ? 1 : 0; pts.material.uniforms.h.value = H * .9;
@@ -636,18 +649,46 @@ export function resize() {
   const s = [1024, 2048, 2048][l]; if (sun.shadow.mapSize.x !== s) { sun.shadow.mapSize.setScalar(s); sun.shadow.map?.dispose(); sun.shadow.map = null; }
 }
 const mc = new T.PerspectiveCamera(), bias = new T.Matrix4().set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1), _d = V(), _u = V();
+const _s = new T.Vector4();
+/** 화면에 보이는 웅덩이를 감싸는 네모(0~1). 안 보이면 null. 반사는 이 안만 그린다 */
+function wetBox(p) {
+  let a = 1, b = 1, c = 0, d = 0; for (const [x, z] of wet) { let l = 9, r = -9, t = -9, u = 9; for (let i = 0; i < 4; i++) { _s.set(x + (i & 1) * WET, 0, z + (i >> 1) * WET, 1).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix); if (_s.w < .1) { if (_s.z > -9) { l = -1; r = 1; u = -1; } continue; } const X = _s.x / _s.w, Y = _s.y / _s.w; l = Math.min(l, X); r = Math.max(r, X); u = Math.min(u, Y); t = Math.max(t, Y); }
+    if (l > 1 || r < -1 || u > 1 || t < -1) continue; a = Math.min(a, l * .5 + .5); c = Math.max(c, r * .5 + .5); b = Math.min(b, u * .5 + .5); d = Math.max(d, t * .5 + .5); }
+  if (c <= a || d <= b) return null; a = clamp(a - .02, 0, 1); b = clamp(b - .02, 0, 1); return p.set(a, b, clamp(c + .02, 0, 1) - a, clamp(d + .02, 0, 1) - b);
+}
+const box = new T.Vector4();
+/* 해 그림자. 움직이지 않는 것(still)의 그림자는 한 번 그려 두고(kept), 매 프레임 그 위에 움직이는 것만 얹는다. 돌기둥이 닳으면(stale) 다시 그린다 */
+const tiny = new T.WebGLRenderTarget(1, 1), clear = gl.clear.bind(gl); let kept = null;
+function copyDepth(a, b) { const c = gl.getContext(), fb = r => gl.properties.get(r).__webglFramebuffer, n = a.width; c.bindFramebuffer(c.READ_FRAMEBUFFER, fb(a)); gl.state.bindFramebuffer(c.DRAW_FRAMEBUFFER, fb(b)); c.blitFramebuffer(0, 0, n, n, 0, 0, n, n, c.COLOR_BUFFER_BIT | c.DEPTH_BUFFER_BIT, c.NEAREST); c.bindFramebuffer(c.READ_FRAMEBUFFER, fb(b)); }
+gl.clear = (...a) => kept && !stale && gl.getRenderTarget() === sun.shadow.map ? copyDepth(kept, sun.shadow.map) : clear(...a);
+function keepShade() {
+  if (!stale && kept?.width === sun.shadow.mapSize.x && sun.shadow.map) return; stale = true; const off = []; scene.traverse(o => { if (o.castShadow && !o.isLight) { off.push(o); o.castShadow = false; } }); for (const o of still) o.castShadow = true;
+  gl.shadowMap.needsUpdate = true; gl.setRenderTarget(tiny); gl.render(scene, mc); const n = sun.shadow.mapSize.x; if (kept?.width !== n) { kept?.dispose(); kept = new T.WebGLRenderTarget(n, n, { minFilter: T.NearestFilter, magFilter: T.NearestFilter }); }
+  gl.setRenderTarget(kept); copyDepth(sun.shadow.map, kept); gl.setRenderTarget(null); for (const o of off) o.castShadow = true; for (const o of still) o.castShadow = false; stale = false;
+}
+/* 셰이더는 그것을 쓰는 재질이 모두 사라지면 지워져서, 같은 마법을 다시 쓸 때 또 만드느라 화면이 멈칫한다. 셰이더마다 재질 하나를 버리지 않고 붙잡아 둔다 */
+const pinned = new Set();
+function pin() {
+  if (gl.info.programs.length === pinned.size) return;
+  scene.traverse(o => { for (const m of [].concat(o.material || [])) for (const p of gl.properties.get(m).programs?.values() || []) if (!pinned.has(p)) { pinned.add(p); m.dispose = () => {}; } });
+}
+const seen = new WeakSet();
+/** 장면에 새로 들어온 재질의 셰이더를 화면을 멈추지 않고 미리 만든다 */
+export function warm() { for (const o of [...scene.children]) { let n = 0; o.traverse(q => { for (const m of [].concat(q.material || [])) if (!seen.has(m)) { seen.add(m); n = 1; } }); if (n) gl.compile(o, cam, scene); } pin(); }
 /** own: 반사에만 보이는 내 몸 */
 export function render(dt, view, own) {
-  stepParts(dt); scene.updateMatrixWorld(); gl.shadowMap.needsUpdate = true;
-  if (refl.on.value) {
+  stepParts(dt); scene.updateMatrixWorld(); keepShade(); gl.shadowMap.needsUpdate = true;
+  if (refl.on.value && wetBox(box)) {
+    rr.scissorTest = true; rr.scissor.set(Math.floor(box.x * rr.width), Math.floor(box.y * rr.height), Math.ceil(box.z * rr.width), Math.ceil(box.w * rr.height));
     const p = cam.getWorldPosition(mc.position); cam.getWorldDirection(_d); _u.set(0, 1, 0).applyQuaternion(cam.getWorldQuaternion(_q)); p.y *= -1; _d.y *= -1; _u.y *= -1;
     mc.up.copy(_u); mc.lookAt(_d.add(p)); mc.updateMatrixWorld(); mc.projectionMatrix.copy(cam.projectionMatrix); mc.projectionMatrixInverse.copy(cam.projectionMatrixInverse);
     refl.m.value.copy(bias).multiply(mc.projectionMatrix).multiply(mc.matrixWorldInverse);
-    const vv = view?.visible, ov = own?.visible; const dc = [decor.ivy, decor.grass, decor.clump, decor.strand, world.rubble, world.beams, decor.motes, decor.fall, decor.birds]; dc.forEach(o => { o.visible = false; }); floor.visible = under.visible = false; if (view) view.visible = false; if (own) own.visible = true; refl.t.value = null;
-    gl.setRenderTarget(rr); gl.clear(); gl.render(scene, mc); refl.t.value = rr.texture; floor.visible = under.visible = true; dc.forEach(o => { o.visible = true; }); if (view) view.visible = vv; if (own) own.visible = ov;
+    const vv = view?.visible, ov = own?.visible; const dc = [decor.ivy, decor.grass, decor.clump, decor.strand, world.rubble, world.beams, decor.motes, decor.fall, decor.birds]; dc.forEach(o => { o.visible = false; }); floor.visible = under.visible = false; if (view) view.visible = false; if (own) own.visible = true; refl.t.value = null; lite.value = 1;
+    gl.setRenderTarget(rr); gl.clear(); gl.render(scene, mc); refl.t.value = rr.texture; lite.value = 0; floor.visible = under.visible = true; dc.forEach(o => { o.visible = true; }); if (view) view.visible = vv; if (own) own.visible = ov;
   }
   gl.setRenderTarget(rt); gl.clear(); gl.render(scene, cam);
   if (time.value - iceT < 12 && time.value >= iceT) { cpQ.material.uniforms.a.value = rt.texture; gl.setRenderTarget(rc); cpQ.render(gl); gl.setRenderTarget(rt); gl.autoClear = false; cam.layers.set(1); gl.render(scene, cam); cam.layers.set(0); gl.autoClear = true; }
+  pin();
   const f = fogQ.material.uniforms; f.dT.value = rt.depthTexture; f.sT.value = sun.shadow.map.texture; cam.getWorldPosition(f.C.value); f.iVP.value.multiplyMatrices(cam.matrixWorld, cam.projectionMatrixInverse);
   gl.setRenderTarget(rf); fogQ.render(gl);
   const m = mixQ.material.uniforms; m.a.value = rt.texture; m.f.value = rf.texture; m.px.value.set(.5 / rf.width, .5 / rf.height); gl.setRenderTarget(rb); mixQ.render(gl);

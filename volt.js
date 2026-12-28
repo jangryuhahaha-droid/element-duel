@@ -14,7 +14,7 @@ export default {
   spec: { volt: { v: 86, d: 10.6, r: .4, mag: .5, big: 2, push: 4 }, lance: { v: 88, d: 21, r: .45, mag: .5, push: 8, up: 3 } },
   combo: { g: .4, w: [.09, .09, .17] },
   make(G) {
-    const { T, V, S, rnd, clamp, TAU, UP, RAD, scene, EC, energy, plasma, cracks, pbr, part, burst, addFx, light, glowM, keep, ball, tube, ringFx, halo, stain, warn, danger, ground, addShot, blast, chip, covering, white, shakeAt, setMood, march, sees, floorAt, solid, eye, dirOf, flat, other, hurt, knock, zip, reach, N_, sfx, duck, ui, castPose, COMBOS, rope, SPEC, smoke, isMe } = G;
+    const { T, V, S, rnd, TAU, UP, RAD, scene, energy, plasma, cracks, pbr, part, burst, addFx, light, glowM, keep, ball, tube, ringFx, halo, stain, warn, danger, ground, addShot, blast, chip, covering, white, shakeAt, setMood, march, sees, floorAt, solid, eye, dirOf, flat, other, hurt, zip, reach, N_, sfx, duck, ui, castPose, COMBOS, rope, SPEC, smoke, isMe } = G;
     const hotM = keep(glowM('#ffc53a', 5)), blueM = keep(glowM('#6f9bff', 4)), N = 13;
     /** 삐죽삐죽 갈라지는 번개. set(a, b, 굵기, 흔들림) 을 부를 때마다 모양이 바뀐다 */
     function zig(forks = 2, mat = hotM) {

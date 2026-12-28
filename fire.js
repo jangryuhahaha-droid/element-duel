@@ -1,12 +1,12 @@
 // 불: 혀처럼 갈라지는 불꽃 판, 끓는 불덩이, 흐르는 불길, 터지는 불, 아지랑이.
 // 색은 온도로만 정한다: 흰 노랑 → 주황 → 검붉음. 가장자리는 또렷하게 끊고, 연기는 꺼질 때만 조금 낸다
-import { T, V, rnd, clamp, TAU, scene, cam, time, part, Q, heat } from './gfx.js';
-const keep = o => (o.keep = true, o), UP = V(0, 1, 0), many = n => { n *= Q.level ? 1 : .5; return Math.floor(n) + (Math.random() < n % 1); };
+import { T, V, rnd, TAU, scene, cam, time, part, Q, heat } from './gfx.js';
+const keep = o => (o.keep = true, o), many = n => { n *= Q.level ? 1 : .5; return Math.floor(n) + (Math.random() < n % 1); };
 
 /* ───── 무늬: 이어 붙는 노이즈를 한 번 구워 두고 불꽃이 다 같이 쓴다. r 뭉게뭉게, g 가는 결, b 큰 흐름, a 잔무늬 ───── */
 const tex = (() => {
   const n = 256, d = new Uint8Array(n * n * 4), grid = (w, s) => { const g = new Float32Array(w * w); let r = s * 7919 + 13; for (let i = 0; i < g.length; i++) { r = (r * 1103515245 + 12345) & 0x7fffffff; g[i] = (r >> 8 & 0xffff) / 65535; } return g; };
-  const lay = (w0, oct, s, ridge) => { const o = new Float32Array(n * n); let a = .5, w = w0, sum = 0; for (let k = 0; k < oct; k++, w *= 2, a *= .55) { const g = grid(w, s + k); sum += a; for (let y = 0; y < n; y++) { const v = y * w / n, y0 = v | 0, fy = v - y0, ty = fy * fy * (3 - 2 * fy), y1 = (y0 + 1) % w; for (let x = 0; x < n; x++) { const u = x * w / n, x0 = u | 0, fx = u - x0, tx = fx * fx * (3 - 2 * fx), x1 = (x0 + 1) % w, p = g[y0 * w + x0] + (g[y0 * w + x1] - g[y0 * w + x0]) * tx, q = g[y1 * w + x0] + (g[y1 * w + x1] - g[y1 * w + x0]) * tx; let e = p + (q - p) * ty; if (ridge) e = 1 - Math.abs(e * 2 - 1); o[y * n + x] += a * e; } } } let lo = 9, hi = -9; for (const e of o) { if (e < lo) lo = e; if (e > hi) hi = e; } return o.map(e => (e - lo) / (hi - lo)); };
+  const lay = (w0, oct, s, ridge) => { const o = new Float32Array(n * n); let a = .5, w = w0; for (let k = 0; k < oct; k++, w *= 2, a *= .55) { const g = grid(w, s + k); for (let y = 0; y < n; y++) { const v = y * w / n, y0 = v | 0, fy = v - y0, ty = fy * fy * (3 - 2 * fy), y1 = (y0 + 1) % w; for (let x = 0; x < n; x++) { const u = x * w / n, x0 = u | 0, fx = u - x0, tx = fx * fx * (3 - 2 * fx), x1 = (x0 + 1) % w, p = g[y0 * w + x0] + (g[y0 * w + x1] - g[y0 * w + x0]) * tx, q = g[y1 * w + x0] + (g[y1 * w + x1] - g[y1 * w + x0]) * tx; let e = p + (q - p) * ty; if (ridge) e = 1 - Math.abs(e * 2 - 1); o[y * n + x] += a * e; } } } let lo = 9, hi = -9; for (const e of o) { if (e < lo) lo = e; if (e > hi) hi = e; } return o.map(e => (e - lo) / (hi - lo)); };
   [lay(4, 5, 1), lay(5, 4, 11, 1), lay(3, 3, 23), lay(12, 3, 37)].forEach((l, c) => { for (let i = 0; i < n * n; i++) d[i * 4 + c] = l[i] * 255; });
   const t = new T.DataTexture(d, n, n); t.wrapS = t.wrapT = T.RepeatWrapping; t.magFilter = T.LinearFilter; t.minFilter = T.LinearMipmapLinearFilter; t.generateMipmaps = true; t.needsUpdate = true; return { value: t };
 })();
@@ -36,7 +36,7 @@ sheet.frustumCulled = false; sheet.renderOrder = 6; g.instanceCount = 0; scene.a
 export function flame(x, y, z, vx, vy, vz, w, h, life, o = {}) {
   const e = F[at = (at + 1) % N]; e.x = x; e.y = y; e.z = z; e.vx = vx; e.vy = vy; e.vz = vz; e.w = w; e.h = h; e.l = e.t = life; e.s = Math.random(); e.k = o.heat ?? 1; e.up = o.up ?? 5; e.g = o.grow ?? 0; e.d = o.d ?? 2; e.p = o.puff ? 1 : 0; e.wait = o.wait || 0; e.lean = o.lean ?? .22;
 }
-const S3 = [0, 1, 2].map(() => ({ p: V(), r: 0, k: 0 })), _p = V(), _q = V(); let si = 0;
+const S3 = [0, 1, 2].map(() => ({ p: V(), r: 0, k: 0 })), _p = V(), _q = V();
 /** 아지랑이: p 둘레 r 안의 공기가 흔들려 보인다. 한 번에 세 군데까지 */
 export function haze(p, r, k = 1) { const near = S3.find(h => h.k > .02 && h.p.distanceTo(p) < r) || S3.reduce((a, b) => b.k < a.k ? b : a); near.p.copy(p); near.r = r; near.k = Math.max(near.k, k); }
 /** 매 프레임: 불꽃을 움직이고 화면에 보낼 값을 채운다 */
@@ -72,7 +72,7 @@ void main(){float v=abs(dot(normalize(N),normalize(W)));vec4 a=tri(sc,vec2(sd,sd
 }
 
 /* ───── 날아가는 불: 뭉툭한 앞, 뒤로 갈수록 갈라지는 꼬리. 앞은 +z ───── */
-const tailG = keep((() => { const L = []; for (let i = 0; i <= 26; i++) { const t = i / 26; L.push(new T.Vector2(Math.max(.02, t < .12 ? Math.sqrt(1 - (1 - t / .12) ** 2) : (1 - (t - .12) / .88) ** .7), t)); } const q = new T.LatheGeometry(L, 28), u = q.attributes.uv; q.rotateX(-Math.PI / 2).translate(0, 0, .12); return q; })());
+const tailG = keep((() => { const L = []; for (let i = 0; i <= 26; i++) { const t = i / 26; L.push(new T.Vector2(Math.max(.02, t < .12 ? Math.sqrt(1 - (1 - t / .12) ** 2) : (1 - (t - .12) / .88) ** .7), t)); } const q = new T.LatheGeometry(L, 28); q.rotateX(-Math.PI / 2).translate(0, 0, .12); return q; })());
 const tailM = keep(blaze({ nx: 1, sy: .55, speed: 1.9, amp: .5, face: .55 })), tailM2 = keep(blaze({ nx: 2, sy: .8, speed: 2.7, amp: .8, face: .35, cut: .13, hot: .8 })), coreM = keep(boil({ hot: 1.15, amp: .35, sc: .34, speed: .8 }));
 export function comet(r, len, big) { const m = new T.Group(), c = new T.Mesh(orbG, big ? boil({ amp: .42, sc: .55, speed: .5 }) : coreM), a = new T.Mesh(tailG, big ? blaze({ nx: 3, sy: 1.1, speed: 1.3, amp: 1.2, face: .8, cut: -.05 }) : tailM), b = new T.Mesh(tailG, big ? blaze({ nx: 4, sy: 1.3, speed: 1.7, amp: 1.6, face: .8, cut: .05, hot: .85 }) : tailM2); c.scale.setScalar(r * .82); a.scale.set(r * 1.12, r * 1.12, len); b.scale.set(r * 1.5, r * 1.5, len * 1.25); a.renderOrder = 5; b.renderOrder = 4; c.renderOrder = 5; m.add(b, c, a); return m; }
 export const orb = (o) => new T.Mesh(orbG, boil(o));

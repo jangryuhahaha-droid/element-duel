@@ -30,7 +30,7 @@ function wet(kind, o = {}) {
   };
   return keep(m);
 }
-const tubeG = (n, m) => { const g = new T.CylinderGeometry(1, 1, 1, n, m, true), u = g.attributes.uv; g.computeBoundingSphere(); return g; };
+const tubeG = (n, m) => { const g = new T.CylinderGeometry(1, 1, 1, n, m, true); g.computeBoundingSphere(); return g; };
 
 /* ── 웅덩이: 결투장을 위에서 본 높이 그림. 많이 고인 쪽에서 낮은 쪽으로 천천히 번지고, 얇아지면 멈춰서 마른다 ── */
 const quad = new T.PlaneGeometry(2, 2), ortho = new T.Camera(), full = (fs, u) => { const s = new T.Scene(), m = new T.Mesh(quad, new T.ShaderMaterial({ vertexShader: 'varying vec2 u;void main(){u=uv;gl_Position=vec4(position.xy,0.,1.);}', fragmentShader: NOISE + 'varying vec2 u;' + fs, uniforms: u, depthTest: false, depthWrite: false })); m.frustumCulled = false; s.add(m); s.userData.sim = 1; s.matrixWorldAutoUpdate = false; s.u = u; return s; };

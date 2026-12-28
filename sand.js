@@ -15,7 +15,7 @@ export default {
   spec: { sand: { v: 60, d: 13, r: .44, mag: .55, big: 1.8, push: 5 } },
   combo: { g: .48, w: [.13, .13, .23] },
   make(G) {
-    const { T, V, S, Q, rnd, clamp, TAU, UP, RAD, scene, cam, energy, pbr, part, addFx, light, glowM, keep, free, ball, tailG, ringFx, smoke, stain, warn, danger, ground, blast, chip, covering, white, shakeAt, setMood, floorAt, flat, other, hurt, knock, zip, reach, N_, sfx, duck, ui, isMe } = G;
+    const { T, V, S, Q, rnd, clamp, TAU, RAD, scene, energy, pbr, part, addFx, light, keep, tailG, ringFx, smoke, stain, warn, danger, ground, chip, covering, white, shakeAt, setMood, floorAt, flat, other, hurt, knock, zip, reach, N_, sfx, duck, ui, isMe } = G;
     const ease = k => 1 - (1 - clamp(k, 0, 1)) ** 3, S01 = (a, b, x) => { const k = clamp((x - a) / (b - a), 0, 1); return k * k * (3 - 2 * k); };
     /** 모래 재질: 결이 흐르고, cut 을 올리면 알갱이로 흩어진다. pit 은 소용돌이치며 빨려드는 바닥 */
     const sandM = (o = {}) => {
@@ -28,7 +28,7 @@ export default {
       return m;
     };
     const softM = keep(sandM()), tailM = keep(energy('#ecd09a', '#8a6232', { k: 1, speed: 7, sx: 7, sy: 3, cut: .38, solid: 1 }));
-    const O3 = new T.Object3D(), mid = f => V(f.pos.x, f.pos.y + 1, f.pos.z), feet = o => V(o.x, floorAt(o.x, o.z, o.y - 1.1), o.z);
+    const mid = f => V(f.pos.x, f.pos.y + 1, f.pos.z), feet = o => V(o.x, floorAt(o.x, o.z, o.y - 1.1), o.z);
     const dust = (p, n, s = 1, v = 1.4) => { for (let i = 0; i < n; i++) part(p.x + rnd(-.4, .4) * s, p.y + rnd(0, .5) * s, p.z + rnd(-.4, .4) * s, rnd(-v, v) * s, rnd(.2, v) * s, rnd(-v, v) * s, i % 3 ? DUST : GRAIN, .75 * s * rnd(.6, 1.2), rnd(.7, 1.5), { k: .85, a: .38, smoke: 1, grow: 1.1, d: 2 }); };
     /** 뿌려지는 모래알 */
     const grains = (p, n, v = 5, up = 1, s = .05, sp = .2) => { n = Math.round(n * N_()); for (let i = 0; i < n; i++) { const a = rnd(TAU), q = v * rnd(.2, 1); part(p.x + rnd(-sp, sp), p.y + rnd(-sp, sp), p.z + rnd(-sp, sp), Math.cos(a) * q, rnd(.1, 1) * v * up, Math.sin(a) * q, i % 3 ? GRAIN : PALE, s * rnd(.5, 1.5), rnd(.5, 1), { k: 1, a: 1, g: 12, d: .8 }); } };
@@ -40,7 +40,7 @@ export default {
     function bind(f) { if (f.bindFx) return; const m = new T.Mesh(heapG, sandM({ flow: -1.6 })); m.castShadow = true; scene.add(m); f.bindFx = 1; sfx('sink', f.pos, { r: 1.3, v: .7 }); addFx(9, { m, always: 1, up(dt, q, e) { if (!(f.root > 0) || f.hp <= 0) { e.e = e.t; return; } m.visible = !(f.hide > 0); const k = ease(e.e * 5); m.position.set(f.pos.x, f.pos.y - .04, f.pos.z); m.scale.set(1.25 * k + .01, 1.12 * k + .01, 1.25 * k + .01); m.rotation.y += dt * 1.5; if (m.visible && Math.random() < .5) grains(V(f.pos.x, f.pos.y + .6, f.pos.z), 3, 2, .6, .035, .5); }, end() { f.bindFx = 0; if (!(f.hide > 0)) { grains(mid(f), 30, 5); dust(f.pos, 5); } } }); }
 
     /* ── Q: 유사 ── */
-    const pitG = keep((() => { const g = new T.CircleGeometry(1, 56, 0, TAU), A = [], n = 56, R = [0, .12, .3, .5, .68, .8, .9, 1], h = [.02, .025, .04, .075, .12, .15, .1, 0]; g.dispose(); const P = [], ix = []; R.forEach((r, i) => { for (let j = 0; j < n; j++) { const a = j / n * TAU; P.push(Math.cos(a) * r, h[i] * (1 + .25 * Math.sin(a * 7 + i)), Math.sin(a) * r); if (i) { const k = (j + 1) % n, b = (i - 1) * n; ix.push(b + j, b + k, b + n + j, b + k, b + n + k, b + n + j); } } }); const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); q.setIndex(ix); q.computeVertexNormals(); return q; })());
+    const pitG = keep((() => { const g = new T.CircleGeometry(1, 56, 0, TAU), n = 56, R = [0, .12, .3, .5, .68, .8, .9, 1], h = [.02, .025, .04, .075, .12, .15, .1, 0]; g.dispose(); const P = [], ix = []; R.forEach((r, i) => { for (let j = 0; j < n; j++) { const a = j / n * TAU; P.push(Math.cos(a) * r, h[i] * (1 + .25 * Math.sin(a * 7 + i)), Math.sin(a) * r); if (i) { const k = (j + 1) % n, b = (i - 1) * n; ix.push(b + j, b + k, b + n + j, b + k, b + n + k, b + n + j); } } }); const q = new T.BufferGeometry(); q.setAttribute('position', new T.Float32BufferAttribute(P, 3)); q.setIndex(ix); q.computeVertexNormals(); return q; })());
     const quick = (f, a) => {
       const p = ground(a.p, 19, a.o), R = 3.3, T0 = .4, L = 3, m = new T.Mesh(pitG, sandM({ pit: 1 })); m.receiveShadow = true; m.position.set(p.x, p.y + .02, p.z); m.scale.setScalar(.01); scene.add(m); warn(p, R, T0, C); sfx('sink', p, { v: 1.2 }); dust(p, 7, 1.4); let tk = 0, caught = 0;
       addFx(L, { m, up(dt, q, e) {
@@ -139,7 +139,7 @@ diffuseColor.rgb=mix(vec3(.52,.335,.155),vec3(.82,.6,.33),.35+.4*w+.25*rp*fd)*(1
     const spout = (p, s = 1) => { grains(V(p.x, .5, p.z), 90 * s, 13, 1.5, .12, 2.4); for (let i = 0; i < 20 * s; i++) { const a = rnd(TAU), r = rnd(1.5, 3.4); part(p.x + Math.cos(a) * r, .4, p.z + Math.sin(a) * r, Math.cos(a) * rnd(2, 7), rnd(4, 13), Math.sin(a) * rnd(2, 7), i % 2 ? GRAIN : DUST, rnd(1, 2.2), rnd(.9, 1.7), { k: .85, a: .5, smoke: 1, grow: .9, g: 7, d: .8 }); } };
     const wormWay = (b, p, A) => { const ux = p.x - b.x, uz = p.z - b.z, L = Math.hypot(ux, uz) || 1; return [[-80, -50], [-54, -32], [-34, -15], [-18, -.5], [-15, 9], [-9, 14], [Math.min(1, L * .2), 15.5], [L * .68, 15.5], [L, 7], [L + .6, -10], [L + .6, -150]].map(([z, y], i) => (A ? A[i] : V()).set(b.x + ux / L * z, y, b.z + uz / L * z)); };
     const prop = (f, d) => {
-      const m = new T.Group(), D = desert(f.pos), sky = dome([.13, .085, .045], [.56, .4, .22]), wm = wormOf(), r = V(-d.z, 0, d.x), t = other(f), far = clamp(Math.hypot(t.pos.x - f.pos.x, t.pos.z - f.pos.z), 8, 24) + 15, b = V(f.pos.x + d.x * far, 0, f.pos.z + d.z * far), sg = (f.pos.x * d.z - f.pos.z * d.x) > 0 ? 1 : -1; m.add(sky, D, wm); scene.add(m); wm.visible = false;
+      const m = new T.Group(), D = desert(f.pos), sky = dome([.13, .085, .045], [.56, .4, .22]), wm = wormOf(), r = V(-d.z, 0, d.x), t = other(f), far = clamp(Math.hypot(t.pos.x - f.pos.x, t.pos.z - f.pos.z), 8, 24) + 15, b = V(f.pos.x + d.x * far, 0, f.pos.z + d.z * far); m.add(sky, D, wm); scene.add(m); wm.visible = false;
       // 모래 밑에서 솟아 상대 머리 위로 굽는 길. 처음부터 덮칠 때까지 이 길 하나만 따라 앞으로만 간다
       const A = wormWay(b, V(t.pos.x, 0, t.pos.z)), W = clamp(Math.hypot(t.pos.x - f.pos.x, t.pos.z - f.pos.z) * .85, 7.5, 11); wm.path(W, A); const sA = wm.near(V().lerpVectors(A[2], A[3], .25)), sB = wm.near(V().lerpVectors(A[4], A[5], .5)), RISE = 1.95;
       const P = { A, m, D, sky, wm, b, e: 0, s: sA, v: 0, W, T0: .55, put(dt) { P.e += dt; const x = P.e, U = D.U; U.R.value = x < .12 ? 2.2 * x / .12 : 2.2 + 44 * clamp((x - .12) / .9, 0, 1) ** 1.35; sky.material.uniforms.op.value = Math.min(.86, x * 1.3) * U.A.value;

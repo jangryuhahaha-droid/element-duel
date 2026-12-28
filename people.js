@@ -1,5 +1,5 @@
 // 사람 모델: 구워 둔 몸(people/*.json, *.webp)을 불러와 뼈대와 재질을 입힌다. 몸의 바탕은 MakeHuman 기본 모델(CC0)
-import { T, V, SUN, keyL } from './gfx.js';
+import { T, keyL } from './gfx.js';
 const un = (s, A) => { const b = atob(s), u = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) u[i] = b.charCodeAt(i); return new A(u.buffer); };
 function geom(d) {
   const g = new T.BufferGeometry(), at = (n, a, k, norm) => g.setAttribute(n, new T.BufferAttribute(a, k, norm)), p = un(d.p, Int16Array), f = new Float32Array(p.length); for (let i = 0; i < p.length; i++) f[i] = p[i] / 16000;

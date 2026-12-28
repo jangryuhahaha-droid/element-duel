@@ -26,7 +26,7 @@ export function buildWorld({ scene, under, pbr, SUN, boulder, rough, low }) {
   const GATES = [Math.PI, 0], IN = [0, 3.4, .9, 4.6, 1.8, 0, 3.8, 1.2]; let ii = 0;
   for (const [s, e] of [[.085, Math.PI - .085], [Math.PI + .085, TAU - .085]]) { const ws = []; let sum = 0; for (let i = 0; i < 8; i++) { const q = [15, 9.5, 14, 11.5, 16, 10, 13.5, 12][(i + (s > 1 ? 3 : 0)) % 8]; ws.push(q); sum += q; } let a = s; for (const q of ws) { const da = q / sum * (e - s), r = WALL_R + IN[ii++ % 8], m = a + da / 2, w = 2 * r * Math.tan(da / 2) - R(.9, 1.7), h = 37 + R(-3.5, 3.5) - IN[ii % 8] * .4; slab(m, r, w, h, 7, R() < .45 ? R(2, 5) : 0); a += da; } }
   // 틈 뒤를 막는 어두운 판, 그리고 문: 좁고 높은 틈 너머로 미로가 이어진다
-  for (let i = 0; i < 26; i++) { const a = (i + .5) / 26 * TAU; if (GATES.some(g => gap(a, g) < .2)) continue; const o = slab(a, WALL_R + 9.5, 13, 30, 1, 0, false), c = wall.at(-1).attributes.color; for (let j = 0; j < c.array.length; j++) c.array[j] *= .16; }
+  for (let i = 0; i < 26; i++) { const a = (i + .5) / 26 * TAU; if (GATES.some(g => gap(a, g) < .2)) continue; slab(a, WALL_R + 9.5, 13, 30, 1, 0, false); const c = wall.at(-1).attributes.color; for (let j = 0; j < c.array.length; j++) c.array[j] *= .16; }
   for (const g of GATES) { for (const s of [-1, 1]) for (let j = 0; j < 3; j++) slab(g + s * Math.atan2(5.2 + j * .5, WALL_R + 8 + j * 13), WALL_R + 8 + j * 13, 6.5, 38 - j * 3, 11, 0, false); slab(g, WALL_R + 48, 30, 40, 4, 0, false); }
   const wallM = pbr('#cbcdca', { vc: 1, tex: 1, wall: 1, scale: .16, nk: .85, rough: 1 });
 
@@ -48,7 +48,6 @@ export function buildWorld({ scene, under, pbr, SUN, boulder, rough, low }) {
   /** 버팀벽: 올라가며 두 번 좁아지고 꼭대기에 뾰족지붕 */
   const buttress = (h, w = 1.1, d = 1.6, pin = true) => { const g = [new T.BoxGeometry(w * 1.25, h * .4, d * 1.3).translate(0, h * .2, 0), new T.BoxGeometry(w, h * .36, d).translate(0, h * .58, -d * .1), new T.BoxGeometry(w * .8, h * .26, d * .7).translate(0, h * .87, -d * .2)]; for (const [y, k] of [[.4, 1.4], [.76, 1.12]]) g.push(new T.BoxGeometry(w * k, .22, d * k).translate(0, h * y, -d * .05)); if (pin) { g.push(new T.BoxGeometry(w, .25, d * .85).translate(0, h, -d * .2), new T.ConeGeometry(w * .62, w * 2.8, 4).rotateY(Math.PI / 4).translate(0, h + w * 1.5, -d * .2)); for (let i = 1; i < 4; i++) for (const s of [-1, 1]) g.push(new T.BoxGeometry(.16, .16, .16).translate(s * w * .5 * (1 - i / 4.4), h + i * w * .62, -d * .2)); } return g; };
   const put = (gs, x, y, z, ry = 0, rx = 0, rz = 0, c = S0) => gs.forEach(g => ruin.push(at(bare(g, c.map(v => v * R(.93, 1.05))), x, y, z, ry, rx, rz)));
-  const local = (gs, x, y, z, ry = 0) => gs.map(g => { g = g.index ? g.toNonIndexed() : g; return g.rotateY(ry).translate(x, y, z); });
 
   // 무너진 뾰족 아치 회랑이 벽 앞에 조금씩 남았다. 벽을 가리지 않게 낮다
   const arcade = (a0, a1, r, h, gone = .3) => { const w = 4.3, n = Math.round((a1 - a0) * r / w); for (let i = 0; i < n; i++) { const a = a0 + (i + .5) / n * (a1 - a0), x = Math.sin(a) * r, z = Math.cos(a) * r, y = fieldY(x, z) - .2, k = R(); if (k < gone * .5) { put([new T.CylinderGeometry(.42, .48, h * R(.2, .55), 10).translate(0, h * .15, 0)], x, y, z, a); continue; } const t = k < gone ? u => h * (.5 + .55 * Math.max(0, u * (i % 2 ? 1 : -1))) : u => h * (1.02 + .1 * Math.sin(u * 3 + i)); put(masonry(w + .05, .95, [[0, 0, w * .62, h * .46, 2]], t, [h * .93]), x, y, z, a); if (i % 2 === 0) put(buttress(h * R(.8, 1.1), .7, 1, k > .6), x + Math.cos(a) * w / 2, y, z - Math.sin(a) * w / 2, a + Math.PI); } };
@@ -77,7 +76,7 @@ export function buildWorld({ scene, under, pbr, SUN, boulder, rough, low }) {
 /** 벽과 폐허가 드리우는 그림자를 한 번만 구워 둔다 */
 export function bakeShade(gl, scene, objs, SUN, far, size) {
   // 화면에는 없는 바깥 미로가 드리우는 그늘: 벽 위쪽과 바닥 몇 군데에만 볕이 든다. u 는 옆, v 는 해가 드는 비탈을 따라 잰 자리
-  const R = seeded(31), X = new T.Vector3().crossVectors(V(0, 1, 0), SUN).normalize(), Y = new T.Vector3().crossVectors(SUN, X).normalize(), F = SUN.clone().multiplyScalar(96), sh = new T.Shape(), top = u => 30 - 15 * clamp((Math.abs(u + 4) - 21) / 13, 0, 1);
+  const X = new T.Vector3().crossVectors(V(0, 1, 0), SUN).normalize(), Y = new T.Vector3().crossVectors(SUN, X).normalize(), F = SUN.clone().multiplyScalar(96), sh = new T.Shape();
   sh.moveTo(-90, -90); for (const [u, v] of [[-90, 14], [-39, 9], [-27, 15], [-26.6, 24], [-11, 33], [-10.6, 24.5], [8, 31], [8.4, 22], [22, 28], [22.4, 17], [33, 8], [40, 6], [90, 14]]) sh.lineTo(u, v); sh.lineTo(90, -90);
   for (const h of [[[-24, -3], [-9, -9.5], [3.5, -7], [4.2, 1.5], [-7, 5.2], [-7.6, 2.4], [-22, 6]], [[6.4, -5], [15, -8], [24, -4], [24.4, 4.2], [14, 6.4], [7.2, 3.2]], [[-14, 8.8], [3, 5.4], [4, 11.5], [-12, 14]], [[8, 8.4], [18, 9.4], [17, 13], [8.6, 14.5]]]) { const p = new T.Path(); h.forEach(([x, y], i) => i ? p.lineTo(x, y) : p.moveTo(x, y)); p.closePath(); sh.holes.push(p); }
   const cg = new T.ShapeGeometry(sh); cg.applyMatrix4(new T.Matrix4().makeBasis(X, Y, SUN).setPosition(F)); objs = [...objs, { geometry: cg }];

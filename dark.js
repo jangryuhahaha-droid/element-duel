@@ -14,8 +14,8 @@ export default {
   spec: { dark: { v: 60, d: 13, r: .42, mag: .55, big: 1.8, splash: 0, push: 5 } },
   combo: { g: .48, w: [.13, .13, .22] },
   make(G) {
-    const { T, V, S, rnd, clamp, TAU, UP, RAD, scene, EC, energy, plasma, pbr, part, burst, addFx, light, glowM, keep, free, ball, big4, tailG, tube, ringFx, halo, stain, warn, danger, ground, blast, chip, chipAt, wallsIn, covering, covers, white, shakeAt, setMood, floorAt, solid, inBody, walled, eye, dirOf, flat, other, hurt, knock, zip, reach, N_, sfx, duck, ui, castPose, COMBOS, smoke, mage, pose, reset, shots, endShot, isMe, SPEC } = G;
-    const inkM = keep(pbr('#2a2038', { rough: .6, tex: 1, local: 1, scale: .55, nk: 1.6, rim: '#8a5cff', rk: 1.8 })), glow = keep(glowM(C, 5)), eyeM = keep(glowM('#c9b0ff', 7)), voidM = keep(plasma({ c: [[.01, 0, .03], [.1, .03, .32], [.75, .25, 3]], sc: 2.6, amp: .3, speed: 1.8, cut: .12 })), tailM = keep(energy('#9a6bff', '#1c0f3c', { k: 1.5, speed: 6, sx: 6, sy: 3, cut: .32, solid: 1 }));
+    const { T, V, S, rnd, clamp, TAU, scene, energy, plasma, pbr, part, burst, addFx, light, glowM, keep, ball, big4, tailG, tube, ringFx, stain, warn, danger, ground, blast, chip, covering, white, shakeAt, setMood, floorAt, inBody, walled, flat, other, hurt, zip, reach, N_, sfx, duck, castPose, COMBOS, mage, pose, reset, shots, endShot, isMe  } = G;
+    const inkM = keep(pbr('#2a2038', { rough: .6, tex: 1, local: 1, scale: .55, nk: 1.6, rim: '#8a5cff', rk: 1.8 })), glow = keep(glowM(C, 5)), voidM = keep(plasma({ c: [[.01, 0, .03], [.1, .03, .32], [.75, .25, 3]], sc: 2.6, amp: .3, speed: 1.8, cut: .12 })), tailM = keep(energy('#9a6bff', '#1c0f3c', { k: 1.5, speed: 6, sx: 6, sy: 3, cut: .32, solid: 1 }));
     /** 검은 연기와 보랏빛 티끌 */
     const murk = (p, n, s = 1, sz = .8) => { for (let i = 0; i < n; i++) part(p.x + rnd(-.4, .4) * s, p.y + rnd(-.3, .4) * s, p.z + rnd(-.4, .4) * s, rnd(-1.2, 1.2) * s, rnd(.1, 1.4) * s, rnd(-1.2, 1.2) * s, i % 4 ? INK : '#2c1a58', sz * rnd(.6, 1.2), rnd(.5, 1.1), { k: 1, a: .55, smoke: 1, grow: .8, d: 2 }); };
     const motes = (p, n, v, s = .06) => burst(p, GLOW, n, v, s, .6, { k: 5, g: -1 });
@@ -34,7 +34,7 @@ export default {
       addFx(9, { m: g, always: 1, up(dt, q, e) { if (!(f.root > 0) || f.hp <= 0) { e.e = e.t; return; } g.position.copy(f.pos); const k = Math.min(1, e.e * 7); H.forEach((h, i) => { h.position.y = -1.3 * (1 - k) - .1; h.grip(.62 * k, .12); h.rotation.x = .1 * Math.sin(S.t * 5 + i); }); if (Math.random() < .5) murk(f.pos, 1, .8, .5); }, end() { f.bindFx = 0; } });
     }
     const grasp = (f, a) => { // 바닥을 기어가는 손들
-      const d = flat(a.d), p = V(a.o.x, floorAt(a.o.x, a.o.z, a.o.y - 1.1), a.o.z).addScaledVector(d, 1), g = new T.Group(), H = []; scene.add(g); let hit = 0, tm = 0, s = 0, n = 0, dead = 0; const h = danger(1.6); sfx('grasp', p);
+      const d = flat(a.d), p = V(a.o.x, floorAt(a.o.x, a.o.z, a.o.y - 1.1), a.o.z).addScaledVector(d, 1), g = new T.Group(), H = []; scene.add(g); let hit = 0, s = 0, n = 0, dead = 0; const h = danger(1.6); sfx('grasp', p);
       addFx(1.75, { m: g, up(dt, q, e) {
         if (!dead) { const t = other(f), u = V(t.pos.x - p.x, 0, t.pos.z - p.z), l = u.length(); if (l > .5 && u.divideScalar(l).dot(d) > .75) d.lerp(u, Math.min(1, dt * 1.3)).normalize(); p.addScaledVector(d, 19 * dt); s += 19 * dt; p.y = floorAt(p.x, p.z, p.y + .4, 0); h.x = p.x + d.x * 2; h.z = p.z + d.z * 2;
           if (s > n * .85) { n++; const m = hand(n % 2 ? 1 : -1), o = V(-d.z, 0, d.x).multiplyScalar(rnd(-.55, .55)); m.position.copy(p).add(o); m.rotation.set(.35, Math.atan2(d.x, d.z) + rnd(-.4, .4), 0); m.userData = { t: e.e, s: rnd(.2, .34) }; m.scale.setScalar(.001); g.add(m); H.push(m); murk(p, 3, .9, .7); stain(p, '#07040f', .9, .8, 1.4); if (n % 3 === 0) motes(p, 4, 3, .04); }

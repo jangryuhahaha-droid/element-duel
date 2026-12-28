@@ -18,7 +18,6 @@ function tuftG(R) {
 }
 const GREEN = ['#3c4a28', '#4c572d', '#313f26', '#5c5c33', '#455229', '#6a5d36'].map(c => new T.Color(c));
 
-const clampN = (v, m) => Math.max(-m, Math.min(m, v));
 /** 잎이나 풀을 모아 두었다가 한 번에 그리는 묶음 */
 class Bunch {
   constructor() { this.m = []; this.c = []; this._ = new T.Object3D(); this.k = new T.Color(); }
@@ -26,7 +25,12 @@ class Bunch {
   leaf(R, p, n, s) { const o = this._; o.position.copy(p); o.lookAt(p.x + n.x + R(-.45, .45), p.y + n.y + R(-.1, .7), p.z + n.z + R(-.45, .45)); o.rotateZ(Math.PI + R(-.9, .9)); o.scale.setScalar(s); this.add(R); }
   tuft(R, p, s) { const o = this._; o.position.copy(p); o.rotation.set(R(-.12, .12), R(TAU), R(-.12, .12)); o.scale.set(s, s * R(.7, 1.3), s); this.add(R); }
   add(R) { this._.updateMatrix(); this.m.push(this._.matrix.clone()); this.c.push(this.k.copy(GREEN[R(GREEN.length) | 0]).multiplyScalar(R(.6, 1.25)).clone()); }
-  mesh(g, mat, scene, shadow) { const m = new T.InstancedMesh(g, mat, this.m.length); this.m.forEach((q, i) => { m.setMatrixAt(i, q); m.setColorAt(i, this.c[i]); }); m.castShadow = shadow; m.receiveShadow = true; m.frustumCulled = false; scene.add(m); return m; }
+  /** cut 조각으로 둘레를 나눠, 화면 밖 조각은 그리지 않는다. 결투장 안에서 보면 가운데에 가까운 것이 앞이므로 그 차례로 그린다 */
+  mesh(g, mat, scene, shadow, cut = 10) {
+    const out = new T.Group(), S = Array.from({ length: cut }, () => []); this.m.forEach((q, i) => { const x = q.elements[12], z = q.elements[14]; S[Math.min(cut - 1, Math.floor((Math.atan2(x, z) / TAU + .5) * cut))].push([Math.hypot(x, z), i]); });
+    for (const l of S) if (l.length) { const m = new T.InstancedMesh(g, mat, l.length); l.sort((a, b) => a[0] - b[0]).forEach(([, i], n) => { m.setMatrixAt(n, this.m[i]); m.setColorAt(n, this.c[i]); }); m.computeBoundingSphere(); m.boundingSphere.radius += .5; m.castShadow = shadow; m.receiveShadow = true; out.add(m); }
+    scene.add(out); return out;
+  }
 }
 /** 기둥을 감고 오르는 줄기 */
 export function climb(B, R, x, z, r, y0, y1, n, s = .2) {
@@ -49,7 +53,7 @@ export function dress({ world, under, scene, pbr, time, SUN, NOISE, cols, ring, 
   for (const c of cols) { const n = (c.box ? 20 : 26) * few; for (let i = 0; i < n; i++) { const a = R(TAU), r = (c.box ? Math.max(c.hx, c.hz) * 1.15 : c.r * (c.r > 3 ? 1.01 : 1.22)) + R() ** 2 * .4; if (Math.sin(a * 3 + c.x) > -.3) T1(c.x + Math.sin(a) * r, c.z + Math.cos(a) * r, R(.12, .3)); } }
   for (let i = 0; i < 420 * few; i++) { const row = 3 + (R(11) | 0), a = R(TAU), r = row * 1.55 + R(-.05, .05); T1(Math.cos(a) * r, Math.sin(a) * r, R(.09, .22)); }
   /* 벽을 덮는 담쟁이: 위에서 넘쳐 늘어진 덩어리와 긴 줄기, 벽 밑의 덤불. 잎을 그려 둔 판을 겹겹이 붙인다 */
-  const cl = new Bunch(), st = new Bunch(), mo = new Bunch(), wild = new Bunch(), fl = new Bunch(), O = cl._, M1 = new T.Matrix4(), up = V(0, 1, 0);
+  const cl = new Bunch(), st = new Bunch(), mo = new Bunch(), wild = new Bunch(), fl = new Bunch();
   /** 판 하나를 p 에 N 쪽으로 붙인다. 가로 w, 세로 h, k 는 밝기 */
   const card = (B, p, N, w, h, k, tilt = 0, roll = 0) => { const o = B._; o.position.copy(p); o.lookAt(p.x + N.x, p.y + N.y, p.z + N.z); o.rotateX(tilt); o.rotateZ(roll); o.scale.set(R() < .5 ? -w : w, h, 1); if (o.scale.x < 0) { o.scale.x = w; o.rotateY(.2); } o.updateMatrix(); B.m.push(o.matrix.clone()); const g = R(.75, 1.2) * k; B.c.push(new T.Color(g * R(.92, 1.12), g, g * R(.8, 1))); };
   for (const w of world.tops) {
@@ -69,7 +73,7 @@ export function dress({ world, under, scene, pbr, time, SUN, NOISE, cols, ring, 
   const cardG = (() => { const g = new T.PlaneGeometry(1, 1, 2, 2), p = g.attributes.position, n = g.attributes.normal; for (let i = 0; i < p.count; i++) { const x = p.getX(i), y = p.getY(i); p.setZ(i, .16 - .5 * (x * x + y * y)); n.setXYZ(i, x * .9, .45 + y * .5, .8); } g.normalizeNormals(); return g; })(), cardM = t => pbr('#ffffff', { two: 1, card: t, rough: .75, sss: '#7d8a35', sk: .07 }), clM = cardM(clumpT), stM = cardM(strandT);
   covers.forEach((v, i) => { const B = new Bunch(), S = new Bunch(), { x, z } = v.c; if (v.c.box) { for (let j = 0; j < 26 * few; j++) { const a = R(TAU), r = R(.2, 1.15); tuftAt(B, x + Math.sin(a) * r, 1.24 - Math.max(0, r - .85) * .9, z + Math.cos(a) * r, R(.3, .7), 1); } }
     else { const a0 = R(TAU); for (let j = 0; j < 64 * few; j++) { const a = a0 + R(-1.5, 1.5) * R(), N = V(Math.sin(a), 0, Math.cos(a)), y = 5 - 4.6 * R() ** (1.2 + i * .25); card(B, V(x + N.x * 1.03, y, z + N.z * 1.03), N, R(.4, .85), R(.5, 1.1), R(.7, 1), 0, R(-.7, .7)); } for (let j = 0; j < 70 * few; j++) { const e = R(4) | 0, q = R(-1.2, 1.2), k = R(.8, 1.25), c = Math.cos(e * TAU / 4 + i * TAU / 4 + TAU / 8), s = Math.sin(e * TAU / 4 + i * TAU / 4 + TAU / 8); tuftAt(B, x + c * k - s * q, 5.36 - (k > 1.1 ? R(.35) : 0), z - s * k - c * q, R(.4, .85), 1.1); } for (let j = 0; j < 20; j++) { const a = a0 + R(-2.8, 2.8), N = V(Math.sin(a), 0, Math.cos(a)), l = R(.8, 3.4); card(S, V(x + N.x * 1.22, 5 - l / 2, z + N.z * 1.22), N, R(.5, 1), l, 1); } for (let j = 0; j < 26 * few; j++) { const a = R(TAU); tuftAt(B, x + Math.sin(a) * 1.32, .42, z + Math.cos(a) * 1.32, R(.25, .6), 1); } }
-    v.extra.push(B.mesh(cardG, clM, scene, false)); if (S.m.length) v.extra.push(S.mesh(cardG, stM, scene, false)); });
+    v.extra.push(B.mesh(cardG, clM, scene, false, 1)); if (S.m.length) v.extra.push(S.mesh(cardG, stM, scene, false, 1)); });
   for (let i = 0; i < 3400 * few; i++) { const a = R(TAU), r = 25.2 + 13 * R() ** 1.3, x = Math.sin(a) * r, z = Math.cos(a) * r; if (Math.sin(x * .31) + Math.cos(z * .27 + x * .1) < -.5) continue; const s = R(.35, .85); wild.tuft(R, V(x, fieldY(x, z) - .04, z), s); }
   // 작은 흰 꽃: 난간 안팎과 돌 받침 둘레에 무리 지어 핀다
   const flower = (x, y, z) => { const o = fl._; o.position.set(x, y, z); o.rotation.set(R(-.5, .5), R(TAU), R(-.5, .5)); o.scale.setScalar(R(.035, .07)); fl.add(R); fl.c[fl.c.length - 1] = new T.Color('#e4dfcf').multiplyScalar(R(.75, 1)); };

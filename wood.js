@@ -14,7 +14,7 @@ export default {
   spec: { wood: { v: 58, d: 13.2, r: .42, mag: .55, big: 1.8, push: 5 }, seed: { v: 34, d: 6, r: .4, mag: .4, g: 9 } },
   combo: { g: .5, w: [.13, .14, .24] },
   make(G) {
-    const { T, V, S, rnd, clamp, TAU, UP, RAD, scene, EC, energy, pbr, part, burst, addFx, light, glowM, keep, free, ball, tailG, ringG, ringFx, halo, stain, warn, danger, ground, blast, chip, covering, white, shakeAt, setMood, sees, floorAt, walled, eye, flat, other, hurt, knock, zip, reach, wrap, N_, sfx, duck, ui, rope, smoke, isMe } = G;
+    const { T, V, S, rnd, clamp, TAU, UP, RAD, scene, energy, pbr, part, burst, addFx, light, glowM, keep, ball, tailG, ringFx, stain, warn, danger, ground, blast, chip, covering, white, shakeAt, setMood, sees, floorAt, flat, other, hurt, knock, zip, reach, wrap, N_, sfx, duck, ui, rope, smoke, isMe } = G;
     const barkM = keep(pbr(BARK, { tex: 1, local: 1, scale: .6, nk: 2, rim: '#c8d890', rk: .22 })), darkM = keep(pbr('#4a3a28', { tex: 1, local: 1, scale: .9, nk: 1.8, rim: '#a8c060', rk: .3 })), vineM = keep(pbr('#5c7434', { tex: 1, local: 1, scale: .7, nk: 1.6, rim: '#cde88a', rk: .35 })), thornM = keep(pbr('#cdb98c', { rough: .5, rim: '#fff0c8', rk: .4 })), leafM = keep(pbr('#5f9630', { two: 1, rough: .65, sss: '#9ed044', sk: .5, rim: '#d8f29a', rk: .35 })), eyeM = keep(glowM(EYE, 6)), tailM = keep(energy('#b7e06a', '#3c5a18', { k: 1.3, speed: 6, sx: 6, sy: 3, cut: .4 }));
     const leafG = (() => { const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0, .5, .1, .7, 0, -.06, .75, 0, 0, 0, 0, -.06, .75, -.5, .1, .7, .5, .1, .7, 0, .02, 1.7, 0, -.06, .75, 0, -.06, .75, 0, .02, 1.7, -.5, .1, .7], 3)); g.computeVertexNormals(); return keep(g); })(), O3 = new T.Object3D();
     /** 잎 한 무더기 */
@@ -37,7 +37,7 @@ export default {
     /* ── Q: 씨앗이 떨어진 자리에서 뿌리가 터져 나온다 ── */
     const rootG = keep(join([curl([[.3, -.3, 0], [1.5, .5, .1], [1.3, 1.5, 0], [.35, 2, -.1]], .17, 18, 7), curl([[1.2, .3, 0], [1.9, .8, .3], [1.8, 1.5, .5]], .08, 10, 5)]));
     const bloom = (f, p, D) => {
-      const g = new T.Group(), R = Array.from({ length: 8 }, (_, i) => { const m = new T.Mesh(rootG, i % 2 ? barkM : vineM); m.rotation.y = i / 8 * TAU + rnd(-.2, .2); m.userData.s = rnd(.8, 1.2); m.castShadow = true; g.add(m); return m; }); g.position.copy(p); scene.add(g); warn(p, 2.5, .2, C); dust(p, 10, 1.4); chips(V(p.x, p.y + .2, p.z), 22, 7); sfx('bind', p, { v: 1.1 }); let hit = 0; const t0 = p.clone();
+      const g = new T.Group(), R = Array.from({ length: 8 }, (_, i) => { const m = new T.Mesh(rootG, i % 2 ? barkM : vineM); m.rotation.y = i / 8 * TAU + rnd(-.2, .2); m.userData.s = rnd(.8, 1.2); m.castShadow = true; g.add(m); return m; }); g.position.copy(p); scene.add(g); warn(p, 2.5, .2, C); dust(p, 10, 1.4); chips(V(p.x, p.y + .2, p.z), 22, 7); sfx('bind', p, { v: 1.1 }); let hit = 0;
       addFx(1.7, { m: g, up(dt, q, e) { const o = clamp((e.e - 1.3) / .4, 0, 1), k = (1 - (1 - Math.min(1, e.e / .28)) ** 3) * (1 - o); R.forEach(m => { m.scale.set(m.userData.s * (1.5 - .5 * k), m.userData.s * k + .001, m.userData.s * (1.5 - .5 * k)); }); if (!hit && e.e > .16) { hit = 1; const t = other(f); if (Math.hypot(t.pos.x - p.x, t.pos.z - p.z) < 2.6 && t.pos.y < p.y + 1.9) { hurt(t, D, f, { trap: 1.25 }); leaves(V(t.pos.x, t.pos.y + 1, t.pos.z), 16); shakeAt(p, .3); } chip(f, V(p.x, p.y + .7, p.z), 18, 1.6); } } });
     };
     const seed = (f, a) => { G.shoot(f, a, 'seed'); };
@@ -87,7 +87,7 @@ export default {
         cam(q, R, ok) { let p; for (const x of [2.1, -2.1, 3.6, -3.6, 0]) { p = V(f.pos.x - d.x * (4.4 - q) + R.x * x, .75, f.pos.z - d.z * (4.4 - q) + R.z * x); if (ok(p, V(f.pos.x, 1.3, f.pos.z))) break; } return [p, V(f.pos.x + d.x * 12, 4.7 + q * 1.3, f.pos.z + d.z * 12)]; } }; return P;
     };
     const ult = (f, a) => {
-      const d = flat(a.d), P = f.prop || prop(f, d), M = P.M, t = other(f), p = V(t.pos.x, 0, t.pos.z), T1 = 1.05, T2 = 2.35, h = danger(4.6), loc = V(), from = M.arms.map(q => q.h.clone()); P.used = 1; f.prop = null; setMood('wood', 5.5); let one = 0, two = 0; const K = a.id % 2 < 1 ? 0 : 1; sfx('creak', P.b, { r: .7, v: 1.2 });
+      const d = flat(a.d), P = f.prop || prop(f, d), M = P.M, t = other(f), p = V(t.pos.x, 0, t.pos.z), T1 = 1.05, T2 = 2.35, h = danger(4.6), loc = V(); P.used = 1; f.prop = null; setMood('wood', 5.5); let one = 0, two = 0; const K = a.id % 2 < 1 ? 0 : 1; sfx('creak', P.b, { r: .7, v: 1.2 });
       const track = (dt, v) => { const u = V(t.pos.x - p.x, 0, t.pos.z - p.z), l = u.length(); if (l > .01) p.addScaledVector(u.divideScalar(l), Math.min(l, v * dt)); const R = Math.hypot(p.x, p.z); if (R > RAD) p.multiplyScalar(RAD / R); p.y = floorAt(p.x, p.z, t.pos.y + .3, 0); };
       addFx(4.4, { m: P.m, up(dt, q, e) {
         const x = e.e, nx = one ? T2 : T1, s0 = one ? T1 + .35 : 0; P.k = clamp((x - 3.2) / 1.1, 0, 1); if (!two && x < nx - .16) track(dt, one ? 13 : 11); h.x = p.x; h.z = p.z;
