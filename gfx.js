@@ -599,6 +599,8 @@ export function staff(k) {
 }
 
 /* ───── 후처리: 10 입체 안개, 11 발광 번짐, 12 ACES ───── */
+/** 아지랑이 자리: 화면 위치 xy, 크기, 세기. fire.js 가 채운다 */
+export const heat = { value: [0, 1, 2].map(() => new T.Vector4()) };
 export const Q = { level: 2 }, lens = { fov: 60 }, mood = new T.Vector3(1, 1, 1);
 let W = 1, H = 1, rt, rf, rb, rr, rc; const cpQ = pass('uniform sampler2D a;void main(){gl_FragColor=vec4(texture2D(a,vUv).rgb,1.);}', { a: { value: null } });
 const bloom = new UnrealBloomPass(new T.Vector2(256, 256), .34, .5, 1.3);
@@ -613,7 +615,7 @@ ${GOBO}${FARL}void main(){float z=texture2D(dT,vUv).r;vec4 w=iVP*vec4(vec3(vUv,z
   float k=.0036+.011*exp(-max(q.y,0.)*.5)*smoothstep(.25,.85,n)*1.6+.035*smoothstep(-7.,-24.,q.y+n*7.);float s=exp(-k*(b-a));
   L+=T*(1.-s)*(hz*.8+su*lit(q)*farOne(q)*mix(.15,1.75,gobo(q,time)));T*=s;a=b;}
  gl_FragColor=vec4(L,T);}`, { farT: farS.t, farM: farS.m, farP: farS.px, dT: { value: null }, sT: { value: null }, iVP: { value: new T.Matrix4() }, sM: { value: sun.shadow.matrix }, C: { value: V() }, S: { value: SUN }, sc: { value: HDR('#ffcf8c', 1.35) }, time });
-const mixQ = pass('uniform sampler2D a,f;uniform vec2 px;void main(){vec4 g=(texture2D(f,vUv+px)+texture2D(f,vUv-px)+texture2D(f,vUv+vec2(px.x,-px.y))+texture2D(f,vUv+vec2(-px.x,px.y)))*.25;gl_FragColor=vec4(min(texture2D(a,vUv).rgb,vec3(40.))*g.a+g.rgb,1.);}', { a: { value: null }, f: { value: null }, px: { value: new T.Vector2() } });
+const mixQ = pass('uniform sampler2D a,f;uniform vec2 px;uniform vec4 ht[3];uniform float time;void main(){vec2 z=vec2(0.);float as=px.y/px.x;for(int i=0;i<3;i++){vec4 h=ht[i];if(h.w>.01){vec2 d=(vUv-h.xy-vec2(0.,h.z*.35))*vec2(as,.75);float k=smoothstep(1.,.15,length(d)/max(h.z,.01))*h.w;if(k>0.){vec3 q=vec3(vUv*vec2(as,1.)*7./max(h.z,.12),time*2.);q.y-=time*5.;z+=(vec2(vn(q),vn(q+19.))-.5)*k*min(h.z,.5)*.045;}}}vec4 g=(texture2D(f,vUv+px)+texture2D(f,vUv-px)+texture2D(f,vUv+vec2(px.x,-px.y))+texture2D(f,vUv+vec2(-px.x,px.y)))*.25;gl_FragColor=vec4(min(texture2D(a,vUv+z).rgb,vec3(40.))*g.a+g.rgb,1.);}', { a: { value: null }, f: { value: null }, px: { value: new T.Vector2() }, ht: heat, time });
 const outQ = pass(`uniform sampler2D a;uniform float ex;uniform vec2 px;uniform vec3 md;
 vec3 aces(vec3 c){const mat3 A=mat3(.59719,.076,.0284,.35458,.90834,.13383,.04823,.01566,.83777),B=mat3(1.60475,-.10208,-.00327,-.53108,1.10813,-.07276,-.07367,-.00605,1.07602);c=A*(c*ex/.6);c=(c*(c+.0245786)-.000090537)/(c*(.983729*c+.4329510)+.238081);return clamp(B*c,0.,1.);}
 #define T(u) aces(texture2D(a,u).rgb*md*vg)
