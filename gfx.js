@@ -308,6 +308,8 @@ class Cover {
     stale = true; p.needsUpdate = col.needsUpdate = true; g.computeVertexNormals(); this.rub.visible = stage > 0; for (const o of this.extra) o.visible = !stage;
     if (tall) { c.r = c0.r * (1 - .16 * w); c.top = [c0.top, 2.7, .4][stage]; } else { c.hx = c0.hx * (1 - .25 * w); c.hz = c0.hz * (1 - .25 * w); c.top = stage ? .38 : c0.top * (1 - .3 * w); }
   }
+  /** 연출 화면을 막는 동안 잠깐 감춘다 */
+  show(on) { this.m.visible = on; for (const o of this.extra) o.visible = on && !this.stage; }
   reset() { if (!this.w) return; this.w = this.stage = 0; this.D.fill(0); this.shape(); }
 }
 /* 돌벽: 돌기둥 일곱 개를 이어 붙인 모양을 한 번만 만들고, 벽마다 베껴 쓴다. 점마다 어느 조각(S)에 드는지 미리 정해 두고, 맞으면 조각째 떨어져 나간다 */
