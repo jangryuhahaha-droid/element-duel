@@ -824,18 +824,19 @@ let web = null, webNote = '';
 function drawWeb() {
   const st = $('nstat'), open = L.st === 'open', join = L.st === 'join', code = room.code; $('host').disabled = join; $('host').textContent = open ? 'Close Room' : 'Create Room';
   $('codebox').hidden = !open || !code; $('mycode').textContent = code; $('joinbox').hidden = open; $('code').disabled = join; $('enter').textContent = join ? 'Cancel' : 'Join';
-  st.textContent = open ? (code ? 'Send the link or the code to your friend, then wait here.' : 'Creating your room.') : join ? 'Looking for the room. This can take up to 30 seconds.' : S.msg || webNote || 'Create a room, or enter the code from your friend.';
+  st.textContent = open ? (code ? 'Send the link or the code to your friend, then wait here.' : 'Creating your room.') : join ? room.seen ? 'Found your friend. Connecting.' : room.reach() ? 'Looking for the room. Check that the code matches your friend\u2019s screen.' : 'Reaching the matching servers.' : S.msg || webNote || 'Create a room, or enter the code from your friend.';
 }
+const OFFLINE = 'This internet cannot reach the matching servers. Try another network, such as mobile data.';
 function webStop(msg = '') { clearTimeout(net0); room.exit(); webNote = msg; lobby({ st: 'idle', to: null, m: null }); }
 function webHost() { audio(); if (L.st === 'open') return webStop(); webNote = ''; lobby({ st: 'open', to: null }); room.enter().then(drawRooms).catch(() => webStop('Could not create a room. Check your internet and try again.')); }
 function webJoin() {
   audio(); if (L.st === 'join') return webStop(); const c = web.tidy($('code').value); $('code').value = c; if (!web.good(c)) { webNote = 'That code is not right. It has five letters or numbers.'; return drawRooms(); }
-  webNote = ''; lobby({ st: 'join', to: null }); clearTimeout(net0); net0 = setTimeout(() => { if (L.st === 'join') webStop('Could not reach the room. Check the code and that your friend is still waiting. School and office Wi-Fi may block it, so try mobile data.'); }, 40000);
+  webNote = ''; lobby({ st: 'join', to: null }); clearTimeout(net0); net0 = setTimeout(() => { if (L.st === 'join') webStop(room.seen ? 'Found your friend, but could not connect. Try another network, such as mobile data.' : room.reach() ? 'No room with that code is open. Ask your friend to create a new room, and both refresh the page first.' : OFFLINE); }, 40000);
   room.enter(c).catch(() => webStop('Could not connect. Check your internet and try again.'));
 }
 async function startWeb() {
   const w = await import('./web.js'); room = w.webRoom(window.duelNet); web = w; document.body.classList.add('web'); $('code').value = w.tidy(location.hash.slice(1));
-  room.onFail(c => { if (L.st === 'join') webStop(c === 'room-full' ? 'That room is full.' : 'Your networks would not connect directly. One of you should try another network, such as mobile data.'); });
+  room.onFail(c => { if (c === 'offline' ? L.st !== 'idle' && !net : L.st === 'join') webStop(c === 'offline' ? OFFLINE : 'That room is full.'); }); room.onStatus(() => { if (L.st === 'join') drawRooms(); });
   $('host').onclick = webHost; $('enter').onclick = webJoin; $('code').onkeydown = e => { if (e.key === 'Enter') webJoin(); };
   $('copy').onclick = async () => { const b = $('copy'); try { await navigator.clipboard.writeText(room.link()); b.textContent = 'Copied'; } catch { b.textContent = 'Send the code'; } setTimeout(() => { b.textContent = 'Copy Link'; }, 2500); };
   addEventListener('hashchange', () => { const c = w.tidy(location.hash.slice(1)); if (c && L.st === 'idle' && S.ph === 'menu') { $('code').value = c; drawRooms(); } });
@@ -893,7 +894,8 @@ function heard(e) {
   if (e[0] === 'r' && SPEC[e[3]]) { const s = shots.find(q => q.id === e[1]); if (s) endShot(s, null); addShot(foe, e[3], v(4), v(7), num(e[2], 0, 1e9), e[10] === 2 ? 2 : undefined); }
 }
 function stepRemote(dt) { // 조금 늦춰 부드럽게 잇는다
-  const b = foe.buf; if (!b.length) return; const t = performance.now() - net.off - 95; while (b.length > 2 && b[1].t <= t) b.shift(); const p = b[0], q = b[1] || p, k = q.t > p.t ? clamp((t - p.t) / (q.t - p.t), 0, 1.25) : 1, o = foe.pos.clone();
+  const b = foe.buf; if (!b.length) return; const t = performance.now() - net.off - (room?.relayed ? 170 : 95); // 서버를 거치면 더 들쭉날쭉하다
+  while (b.length > 2 && b[1].t <= t) b.shift(); const p = b[0], q = b[1] || p, k = q.t > p.t ? clamp((t - p.t) / (q.t - p.t), 0, 1.25) : 1, o = foe.pos.clone();
   foe.pos.set(p.x + (q.x - p.x) * k, p.y + (q.y - p.y) * k, p.z + (q.z - p.z) * k); foe.yaw = p.yaw + wrap(q.yaw - p.yaw) * k; foe.pitch = p.pitch + (q.pitch - p.pitch) * k; if (dt) foe.vel.lerp(o.subVectors(foe.pos, o).divideScalar(dt).clampLength(0, 30), .3);
 }
 function netWatch() {

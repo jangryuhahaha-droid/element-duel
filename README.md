@@ -8,7 +8,7 @@ A one-on-one elemental wizard duel in third person. Pick your element, then figh
 2. Send the invite link or the five-character code to the other player.
 3. When both are in, each picks a mage and presses **Fight**.
 
-The two browsers connect directly to each other (WebRTC). Public Nostr relays are only used to find each other. Some school and office networks block this kind of connection; mobile data usually works.
+The two browsers connect directly to each other when the network allows it (WebRTC, with public Nostr relays used to find each other). When it does not, as on many school networks, the match runs through free public MQTT servers instead, encrypted with a key made from the room code. That path is a little slower. The servers are shared test servers with no guarantee, so a busy site should use its own server.
 
 ## Controls
 
